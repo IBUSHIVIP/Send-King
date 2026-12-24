@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# 打包产物（打包只在 GitHub Actions 上进行，本地不产出安装包）
+dist/
+release-assets/
+*.blockmap
+
+# 生成的移动端 Web 资源（npm run mobile:prepare 生成，CI 在打包前自动生成）
+mobile/www/
+
+# 移动端本地生成文件
+ios/App/CapApp-SPM/symlinks/
+android/local.properties
+*.log
+
+# misc
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
