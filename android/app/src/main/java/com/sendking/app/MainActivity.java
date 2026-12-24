@@ -35,7 +35,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         try {
             if (multicastLock != null && multicastLock.isHeld()) {
                 multicastLock.release();
