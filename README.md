@@ -1,11 +1,12 @@
 # Send King
 
-打开即入圈的跨端局域网文件互传工具。不需要建群、扫码或注册账号：**设备 A 打开软件就创建一个虚拟圈，同一 Wi-Fi 下的设备 B 打开软件后会自动出现在圈里**，圈内设备即可互相传文件，支持一发多、先到先得排队 **，同一时间只有一台设备持有「发送权」**。
+打开即入圈的跨端局域网文件互传工具。不需要建群、扫码或注册账号：**设备 A 打开软件就创建一个虚拟 Send-圈，同一局域网下的设备 B 打开软件后会自动出现在圈里**，圈内设备即可互相传文件，支持一发多、先到先得排队，**同一时间只有一台设备持有「发送权」**。
 
 - 仓库：<https://github.com/IBUSHIVIP/Send-King>
 - 下载：<https://github.com/IBUSHIVIP/Send-King/releases>
 - 支持平台：**Windows · macOS · Linux · Android · iOS**
-- 应用内更新：设置 → 软件更新 → 「检查更新」（Windows 一键下载并重启安装，无需卸载重装）
+- Windows 为**免安装单文件版**，双击即用，接收的文件默认保存到**桌面**
+- 应用内更新：设置 → 软件更新 → 「检查更新」（Windows 一键下载、自动替换并重启，无需安装 / 卸载）
 
 ![四台设备在圈内](docs/screenshots/02-circle-4devices-light.png)
 
@@ -26,10 +27,10 @@
 
 | 平台 | Release 产物 | 安装说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `Send-King-Setup-<版本>-x64.exe` | 双击安装（NSIS 一键安装，按用户目录安装无需管理员）。支持应用内自动更新 |
+| Windows 10/11 x64 | `Send-King-<版本>-win-x64.exe` | **免安装便携版**：单文件，双击直接运行，没有安装步骤；接收的文件默认保存到桌面。支持应用内更新（原地替换 exe） |
 | macOS（Apple 芯片 / Intel） | `Send-King-<版本>-mac-arm64.dmg`、`Send-King-<版本>-mac-x64.dmg` | 未签名构建：首次打开若提示已损坏 / 无法验证，右键 → 打开，或执行 `xattr -dr com.apple.quarantine "/Applications/Send King.app"` |
 | Linux x64 | `Send-King-<版本>-linux-x86_64.AppImage`、`Send-King-<版本>-linux-amd64.deb` | `chmod +x` 后运行 AppImage，或 `sudo dpkg -i` 安装 deb |
-| Android | `Send-King-<版本>-android.apk` | 自签名发布证书；下载后允许「安装未知应用」即可安装 |
+| Android | `Send-King-<版本>-android.apk` | 仅含 `arm64-v8a`（现代安卓手机），体积大幅缩小；自签名发布证书，下载后允许「安装未知应用」即可安装 |
 | iOS（iPhone / iPad） | `Send-King-<版本>-ios-unsigned.ipa` | **未签名 IPA**，无法直接安装；需用自签工具（AltStore / Sideloadly / ESign 等，需自己的 Apple ID）签名后安装 |
 
 > 说明：所有产物均未经商业代码签名（没有 Apple / Microsoft 开发者证书），因此 Windows SmartScreen 可能提示「未知发布者」，选「仍要运行」即可。
@@ -40,14 +41,14 @@
 
 | 平台 / 运行方式 | 更新方式 |
 | --- | --- |
-| Windows 安装版（NSIS） | 自动更新通道（`electron-updater`）：点「下载更新」→ 后台下载并显示进度 → 「重启并安装」→ 自动静默覆盖安装并重启，无需卸载，设置与记录保留 |
-| Linux AppImage | 同上（electron-updater 自动下载新 AppImage 并替换） |
+| Windows 免安装版（portable） | 应用内更新：点「下载更新」→ 下载新的单文件 exe 并显示进度 → 「重启并更新」→ 退出后由脚本原地替换旧 exe 并自动重启；无需安装 / 卸载，设置与记录保留 |
+| Linux AppImage | 自动更新通道（`electron-updater`）：自动下载新 AppImage 并替换，无需卸载 |
 | macOS 未签名构建 | 自动更新通道需要 Apple 开发者签名，未签名构建会自动退回 GitHub Releases 通道：显示「发现新版本」→「前往下载」打开发布页 / 或直接打开对应 dmg 下载地址，下载后拖入「应用程序」覆盖即可，无需卸载 |
 | Android | 显示「发现新版本 vX.Y.Z」→「下载 APK」→ 浏览器下载完成后点开安装；签名证书固定一致，可直接覆盖安装旧版本（数据保留），无需卸载 |
 | iOS | 显示新版本并提供「前往下载」发布页；由于 IPA 未签名，请用原来的自签工具覆盖签名安装新版 |
 | 开发模式 / 尚未发布任何 Release | 检查后显示「已是最新版本」；网络异常时显示错误并可重试 |
 
-实现位于 `src/main/updater.js`（`UpdateManager`）：桌面打包版由 `main.js` 注入 `electron-updater`（`autoDownload=false`，手动触发下载与 `quitAndInstall`），其余环境使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。打包版启动 4 秒后还会静默检查一次，有新版本时提示「发现新版本，可在设置中更新」。
+实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.cmd` 等待旧进程退出后原地替换（失败会自动回滚旧文件）再重启；其余桌面打包版由 `main.js` 注入 `electron-updater`（`autoDownload=false`，手动触发下载与 `quitAndInstall`）；移动端与未签名 macOS 构建使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。打包版启动 4 秒后还会静默检查一次，有新版本时提示「发现新版本，可在设置中更新」。
 
 ## 发布新版本（打包只在 GitHub 上进行）
 
@@ -62,8 +63,8 @@ git push origin main --tags
 
 推送 tag 后 `.github/workflows/release.yml` 自动执行 5 个平台的构建并发布到同一个 GitHub Release：
 
-- **desktop（windows-latest / macos-latest / ubuntu-latest）**：`electron-builder --publish always`，产出 Windows NSIS exe、macOS dmg + zip（x64 & arm64）、Linux AppImage + deb，并上传 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等 `electron-updater` 更新元数据。
-- **android（ubuntu-latest）**：`mobile:prepare` → `cap sync android` → `./gradlew assembleRelease`（用仓库内 `android/sendking-release.keystore` 签名）→ 上传 `Send-King-<版本>-android.apk`。
+- **desktop（windows-latest / macos-15 / ubuntu-latest）**：`electron-builder --publish always`，启用最高压缩（`compression: maximum`）且只保留 `zh-CN` / `en-US` 语言包，产出 Windows portable 免安装 exe、macOS dmg + zip（x64 & arm64）、Linux AppImage + deb，并上传 macOS / Linux 的 `electron-updater` 更新元数据。
+- **android（ubuntu-latest）**：`mobile:prepare` → `cap sync android` → `./gradlew assembleRelease`（仅打 `arm64-v8a` ABI，用仓库内 `android/sendking-release.keystore` 签名）→ 上传 `Send-King-<版本>-android.apk`。
 - **ios（macos-latest）**：`npm ci`（同时下载 Node.js for Mobile iOS 运行时）→ `mobile:prepare` → `cap sync ios` → `xcodebuild` 无签名构建 → 打包 `Send-King-<版本>-ios-unsigned.ipa`。
 
 也可以在 Actions 页面手动 `workflow_dispatch`：只构建并把产物上传为 workflow artifacts，不发 Release。
@@ -94,6 +95,10 @@ git push origin main --tags
   - 选文件 / 选文件夹改用系统文件选择器（`<input type="file">` / `webkitdirectory`），文件以原始字节 `POST /api/draft/upload` 上传到应用数据目录的 `outbox/` 并进入草稿（保留相对路径）；核心代码 `TransferManager.addUploaded` 注册草稿项。
   - 隐藏桌面专属操作（打开保存目录、打开文件所在位置等），「保存位置」显示为应用内目录。
 - **发现协议增强**：除 UDP 广播外，`discovery.js` 每 3 个心跳（约 4.5 秒）对本地子网做一次单播扫描，并把 `hello` / 发送权状态 / 活动广播以单播补发给已知设备 —— 这使得收不到广播包的手机（Android Wi-Fi 过滤、iOS 组播限制）也能被发现和参与协调。
+- **VPN / 代理（梯子）兼容**：
+  - `util.js` 识别并跳过 VPN / 虚拟网卡（Clash、Mihomo、sing-box、WireGuard、Tailscale、ZeroTier、TUN/TAP、Hyper-V / WSL、VMware / VirtualBox、Docker 等）以及 `198.18.0.0/15` 假 IP 段、`169.254/16`、回环地址；广播只发往物理网卡的定向广播地址，单播扫描也只扫物理网卡子网；仅当机器没有任何物理网卡时才回退使用虚拟网卡。
+  - 每台设备的 `hello` 会附带自己的物理局域网 IPv4 列表（`ips`），接收方用 `choosePeerAddress` 优先选择与自己在同一物理子网的地址，避免经 VPN 虚拟网卡听到广播后拿到不可达的假 IP。
+  - 节点间 API 调用（发现协调、发送请求、文件流）使用 `node:http` 直连指定 IP，不经过 `fetch` 或环境代理；Electron 侧额外设置 `--no-proxy-server` 并对默认 session 执行 `setProxy({ mode: 'direct' })`，保证开启系统代理 / TUN 时本地界面与传输链路不受影响。
 - **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁权限及 `usesCleartextTraffic`。
 - **iOS 原生补丁**：`Info.plist` 增加 `NSLocalNetworkUsageDescription` 与 `NSAllowsLocalNetworking`（允许访问本地 HTTP 服务）。
 
@@ -101,7 +106,7 @@ git push origin main --tags
 
 | 视图 | 说明 |
 | --- | --- |
-| **圈**（主界面） | 椭圆轨道环 + 本机气泡居中 + 其他设备气泡分布在轨道上（每页最多 8 台，超出显示分页器；右上角可切换为列表视图）。气泡用颜色 / 进度环区分状态：在线、准备发送（金环）、发送中 / 接收中（蓝 / 绿进度环）、排队中（位次角标）、等待确认、已拒绝、刚入圈动画 |
+| **Send-圈**（主界面） | **完整正圆**轨道环 + 本机气泡居中 + 其他设备气泡沿圆周分布（每页最多 8 台，超出显示分页器）。界面保持精简：不提供多余的列表视图切换。气泡用颜色 / 进度环区分状态：在线、准备发送（金环）、发送中 / 接收中（蓝 / 绿进度环）、排队中（位次角标）、等待确认、已拒绝、刚入圈动画 |
 | **发送面板**（底部 dock） | 四种形态：空闲 / 我持权准备（文件胶囊列表、添加文件·文件夹、发给「圈内所有人 / 指定设备」、发布分享）/ 他人持权或我排队 / 我发布或传输中（总进度、速度、剩余时间、逐设备状态、取消本次发送） |
 | **接收确认卡片** | 居中模态（窄屏为底部 bottom sheet）：分享者与文件数、倒计时、可勾选文件列表、信任开关、接收所选 / 拒绝；Esc 拒绝、Tab 焦点循环 |
 | **接收中卡片** | 接收时在底部显示进度卡片，可随时取消接收 |
@@ -157,7 +162,7 @@ npx cap sync ios         # 需要在 macOS 上执行（Symlink 权限 + 下载 i
 
 - **桌面端数据目录**：Electron `userData`（`%APPDATA%\Send King`），可用 `SK_DATA_DIR` 覆盖；内含 `settings.json`（设备 ID、名称、保存位置、信任设备等）与 `history.json`（最多 200 条）。
 - **移动端数据目录**：`nodejs-mobile` 提供的应用私有 `datadir`（`settings.json`、`history.json`、`outbox/`、`Send King/` 接收目录）。
-- **接收保存位置**：桌面端默认 `~/Downloads/Send King`，可在设置中更改。
+- **接收保存位置**：桌面端默认**系统桌面**（Electron 传入 `app.getPath('desktop')`，可正确处理 OneDrive / 中文桌面等重定向），可在设置中更改；从 v1.1.0 升级时，若旧设置仍是旧的默认目录 `~/Downloads/Send King` 会自动迁移到桌面，用户自定义过的目录保持不变。
 
 ### 环境变量
 
@@ -206,14 +211,14 @@ $env:SK_DATA_DIR="$env:TEMP\sk-demo-c"; $env:SK_NAME='办公 PC'; $env:SK_KIND='
 ├─ capacitor.config.json    appId com.sendking.app，webDir mobile/www，Nodejs 插件 nodeDir=nodejs
 ├─ build/                   electron-builder 图标资源（icon.png / icon.ico）
 ├─ .github/workflows/release.yml   多端构建与发布流水线（Windows / macOS / Linux / Android / iOS）
-├─ docs/screenshots/        17 张界面验收截图
-└─ tests/integration.test.js  三实例集成测试 + 移动端上传测试 + 更新器测试
+├─ docs/screenshots/        16 张界面验收截图
+└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器 / 免安装更新 + VPN 网卡兼容 + 默认路径测试
 ```
 
 ## 测试与验收
 
 ```powershell
-npm test                 # A/B/C 三实例集成测试（~8s）：发现、发送权 FIFO 排队与顺延、一发多子集、SHA-256 校验、拒绝、取消、隐身、第四台 D 自动入圈；另含移动端 /api/draft/upload 与更新器版本比较/安装包选择测试
+npm test                 # A/B/C 三实例集成测试（~8s）：发现、发送权 FIFO 排队与顺延、一发多子集、SHA-256 校验、拒绝、取消、隐身、第四台 D 自动入圈；另含移动端 /api/draft/upload、更新器版本比较/安装包选择、VPN 虚拟网卡过滤、桌面默认保存目录迁移与免安装版下载更新测试
 npm run contrast         # Apple HIG 对比度校验（全部 ≥ 4.5:1）
 node scripts\make_icons.py   # 重新生成全套图标（需要 Python + Pillow）
 ```
@@ -233,6 +238,6 @@ Get-Content (Join-Path $env:TEMP 'sendking-capture.log') -Encoding UTF8 -Tail 25
 - **macOS 自动更新**：未签名应用无法走 Squirrel 自动更新，已退回「检查到新版本 → 前往下载 dmg」，覆盖安装不丢数据。
 - **Android 存储**：接收的文件保存在应用私有目录（`应用内「Send King」文件夹`），暂不支持更改保存位置或在系统文件选择器中直接浏览；发送端可从系统文件选择器选取任意文件 / 文件夹上传。Android 覆盖安装更新需要允许浏览器 / 文件管理器「安装未知应用」。
 - **移动端文件上传**：选中的文件会先复制到应用 `outbox/` 再发送（不保留原路径，保留文件名与文件夹相对路径）。
-- **网络**：依赖同一局域网；跨网段、AP 隔离、公司 Wi-Fi 客户端隔离、部分 VPN 下可能互相发现不到。首次运行 Windows 防火墙可能询问是否放行专用网络。
+- **网络**：依赖同一局域网；跨网段、AP 隔离、公司 Wi-Fi 客户端隔离下可能互相发现不到。首次运行 Windows 防火墙可能询问是否放行专用网络（若弹窗被误点拒绝，请在「Windows 防火墙 → 允许应用通过防火墙」中放行 Send King）。开启梯子（Clash / Mihomo / WireGuard / Tailscale 等）时软件会自动跳过虚拟网卡、优先物理局域网地址并直连传输；但如果代理开启了「全局 TUN + 劫持局域网 / 私有网段」之类的强力规则，仍需在代理规则中把局域网网段设为 `DIRECT`（或将本机局域网地址加入绕过列表）。
 - **传输安全**：局域网明文 HTTP，无 TLS 加密与断点续传（同一分享内单个文件失败会自动重试并续传剩余字节）；完整性由逐文件 SHA-256 校验保证。
 - **历史记录**：最多保留最近 200 条。

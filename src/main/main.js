@@ -1,9 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session } = require('electron');
 const path = require('node:path');
 const { SendKingApp } = require('./app');
 const { UpdateManager } = require('./updater');
+
+// 界面与节点 API 只在本机回环通信；系统代理 / VPN 客户端不应拦截这些请求，
+// 否则「开了梯子」时窗口打不开或设备间传文件失败。局域网点对点调用走 node:http 直连。
+app.commandLine.appendSwitch('no-proxy-server');
 
 let win = null;
 let sk = null;
@@ -130,8 +134,12 @@ function registerIpc() {
 }
 
 function createUpdater(sk) {
+  // Windows 免安装版由 electron-builder 的 portable 目标运行：程序被解压到临时目录执行，
+  // 真实文件路径在 PORTABLE_EXECUTABLE_FILE 里。它没有 NSIS 安装通道，走自带的
+  // 「下载新 exe → 退出 → 原地替换 → 重启」流程。
+  const portable = process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
   let electronUpdater = null;
-  if (app.isPackaged) {
+  if (app.isPackaged && !portable) {
     try {
       // 打包后的应用由 electron-builder 生成 app-update.yml（指向 GitHub Releases）
       const { autoUpdater } = require('electron-updater');
@@ -145,14 +153,29 @@ function createUpdater(sk) {
     platform: process.platform,
     arch: process.arch,
     electronUpdater,
+    portable,
+    onQuit: () => {
+      try {
+        if (sk) sk.stop();
+      } catch {
+        /* ignore */
+      }
+      setTimeout(() => app.exit(0), 120);
+    },
     onChange: () => sk.push(),
   });
 }
 
 async function boot() {
+  try {
+    // 强制 Chromium 直连，忽略系统 / 环境变量代理
+    await session.defaultSession.setProxy({ mode: 'direct' });
+  } catch {
+    /* ignore */
+  }
   const dataDir = process.env.SK_DATA_DIR || app.getPath('userData');
   process.env.SK_VERSION = app.getVersion();
-  sk = new SendKingApp({ dataDir });
+  sk = new SendKingApp({ dataDir, desktopDir: app.getPath('desktop') });
   const { port } = await sk.start();
   const updater = sk.setUpdater(createUpdater(sk));
   registerIpc();

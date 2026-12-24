@@ -1,6 +1,9 @@
 'use strict';
 
 const https = require('node:https');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const REPO = 'IBUSHIVIP/Send-King';
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
@@ -60,25 +63,43 @@ function pickAsset(assets = [], platform, arch = 'x64') {
 /**
  * In-app update manager.
  *
- * - mode "auto"   : Electron packaged builds, driven by electron-updater
- *                   (downloads + silent install, no uninstall needed).
- * - mode "manual" : mobile app or any build where the auto channel is not
- *                   available (unsigned macOS build, dev run, …). It checks
- *                   the GitHub Releases API and hands the asset URL to the UI.
+ * - mode "auto"     : Electron packaged builds, driven by electron-updater
+ *                     (downloads + silent install, no uninstall needed).
+ * - mode "portable" : Windows 免安装单文件版。从 GitHub Releases 下载新的
+ *                     portable exe，退出后由批处理脚本原地替换旧文件并重启，
+ *                     无需安装 / 卸载。
+ * - mode "manual"   : mobile app or any build where the auto channel is not
+ *                     available (unsigned macOS build, dev run, …). It checks
+ *                     the GitHub Releases API and hands the asset URL to the UI.
  */
 class UpdateManager {
-  constructor({ currentVersion, platform = process.platform, arch = process.arch, electronUpdater = null, repo = REPO, onChange = () => {} }) {
+  constructor({
+    currentVersion,
+    platform = process.platform,
+    arch = process.arch,
+    electronUpdater = null,
+    portable = false,
+    onQuit = null,
+    repo = REPO,
+    onChange = () => {},
+  }) {
     this.currentVersion = String(currentVersion || '0.0.0');
     this.platform = platform;
     this.arch = arch;
     this.repo = repo;
     this.onChange = onChange;
     this.auto = electronUpdater || null;
+    this.portable = !!portable && !this.auto;
+    this.onQuit = onQuit;
+    this._downloadedFile = '';
+    this._downloading = false;
+    this._lastPercent = -1;
+    this._lastBytes = 0;
     this.releaseUrl = `https://github.com/${repo}/releases`;
     this._release = null;
     this.state = {
       status: 'idle', // idle | checking | not-available | available | downloading | downloaded | error
-      mode: this.auto ? 'auto' : 'manual',
+      mode: this.auto ? 'auto' : this.portable ? 'portable' : 'manual',
       currentVersion: this.currentVersion,
       latestVersion: '',
       notes: '',
@@ -295,7 +316,7 @@ class UpdateManager {
     }
     try {
       const rel = await this._githubRelease();
-      this._applyRelease(rel, 'manual');
+      this._applyRelease(rel, this.portable ? 'portable' : 'manual');
     } catch (err) {
       if (err && err.code === 'NO_RELEASE') {
         this._patch({ status: 'not-available', error: '', checkedAt: Date.now() });
@@ -304,6 +325,70 @@ class UpdateManager {
       }
     }
     return this.getState();
+  }
+
+  _updateDir() {
+    const dir = path.join(os.tmpdir(), 'send-king-update');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      /* ignore */
+    }
+    return dir;
+  }
+
+  /** Stream a GitHub release asset to disk (follows 302 to objects.githubusercontent.com). */
+  _downloadAsset(url, dest, redirects = 0) {
+    return new Promise((resolve, reject) => {
+      let req;
+      try {
+        const mod = /^http:\/\//i.test(url) ? require('node:http') : https;
+        req = mod.get(
+          url,
+          { headers: { 'user-agent': 'Send-King-Updater', accept: 'application/octet-stream' }, timeout: 30000 },
+          (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+              res.resume();
+              if (redirects > 6) {
+                reject(new Error('下载跳转过多'));
+                return;
+              }
+              this._downloadAsset(new URL(res.headers.location, url).toString(), dest, redirects + 1).then(resolve, reject);
+              return;
+            }
+            if (res.statusCode !== 200) {
+              res.resume();
+              reject(new Error(`下载失败（HTTP ${res.statusCode}）`));
+              return;
+            }
+            const total = Number(res.headers['content-length']) || 0;
+            let got = 0;
+            let lastTick = 0;
+            const ws = fs.createWriteStream(dest);
+            ws.on('error', reject);
+            res.on('error', reject);
+            res.on('data', (chunk) => {
+              got += chunk.length;
+              const now = Date.now();
+              if (now - lastTick >= 150) {
+                lastTick = now;
+                this._lastBytes = got;
+                const percent = total ? Math.max(1, Math.min(99, Math.round((got / total) * 100))) : Math.min(99, this.state.percent || 1);
+                this._lastPercent = percent;
+                this._patch({ status: 'downloading', percent, size: total || this.state.size });
+              }
+            });
+            res.pipe(ws);
+            ws.on('finish', () => resolve(got));
+          }
+        );
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      req.on('timeout', () => req.destroy(new Error('下载超时')));
+      req.on('error', (err) => reject(new Error(`无法连接 GitHub：${err.message || err}`)));
+    });
   }
 
   async download() {
@@ -321,10 +406,106 @@ class UpdateManager {
       }
       return this.getState();
     }
+    if (this.state.mode === 'portable' && this.portable) {
+      if (this._downloading) return this.getState();
+      if (!this.state.downloadUrl) {
+        this._patch({ status: 'error', error: '该版本没有可下载的安装包' });
+        return this.getState();
+      }
+      this._downloading = true;
+      this._patch({ status: 'downloading', percent: 0, error: '' });
+      const dir = this._updateDir();
+      const dest = path.join(dir, String(this.state.assetName || 'Send-King-update.exe').replace(/[^\w.\-]+/g, '_'));
+      try {
+        try {
+          fs.rmSync(dest, { force: true });
+        } catch {
+          /* ignore */
+        }
+        const bytes = await this._downloadAsset(this.state.downloadUrl, dest);
+        this._downloadedFile = dest;
+        this._patch({ status: 'downloaded', percent: 100, size: bytes || this.state.size, error: '' });
+      } catch (err) {
+        try {
+          fs.rmSync(dest, { force: true });
+        } catch {
+          /* ignore */
+        }
+        this._patch({
+          status: 'error',
+          error: `下载更新失败：${String((err && err.message) || err).replace(/\s+/g, ' ').slice(0, 160)}`,
+        });
+      } finally {
+        this._downloading = false;
+      }
+      return this.getState();
+    }
     return this.getState();
   }
 
+  /** Windows portable: swap the running exe with the downloaded one via a detached cmd script. */
+  _applyPortableUpdate() {
+    const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    const next = this._downloadedFile;
+    if (!target || !/\.exe$/i.test(target)) throw new Error('找不到当前可执行文件');
+    if (!next || !fs.existsSync(next)) throw new Error('更新文件不存在，请重新下载');
+    const scriptPath = path.join(this._updateDir(), 'apply-update.cmd');
+    // 脚本本身只包含 ASCII 字符，路径通过环境变量传入，避免中文用户名 / 空格路径的编码问题
+    const script = [
+      '@echo off',
+      'setlocal',
+      'set "TARGET=%SK_TARGET%"',
+      'set "NEW=%SK_NEW%"',
+      'if not exist "%NEW%" exit /b 1',
+      'set /a tries=0',
+      ':wait',
+      'set /a tries+=1',
+      'move /Y "%TARGET%" "%TARGET%.old" >nul 2>nul',
+      'if errorlevel 1 (',
+      '  if %tries% GEQ 80 exit /b 1',
+      '  ping 127.0.0.1 -n 1 -w 400 >nul',
+      '  goto wait',
+      ')',
+      'move /Y "%NEW%" "%TARGET%" >nul 2>nul',
+      'if errorlevel 1 (',
+      '  move /Y "%TARGET%.old" "%TARGET%" >nul 2>nul',
+      '  exit /b 1',
+      ')',
+      'start "" "%TARGET%"',
+      'ping 127.0.0.1 -n 2 >nul',
+      'del /F /Q "%TARGET%.old" >nul 2>nul',
+      'exit /b 0',
+      '',
+    ].join('\r\n');
+    fs.writeFileSync(scriptPath, script, 'ascii');
+    const { spawn } = require('node:child_process');
+    const child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', scriptPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: { ...process.env, SK_TARGET: target, SK_NEW: next },
+    });
+    child.unref();
+    setTimeout(() => {
+      try {
+        if (typeof this.onQuit === 'function') this.onQuit();
+      } catch {
+        /* ignore */
+      }
+    }, 500);
+  }
+
   install() {
+    if (this.state.mode === 'portable' && this.portable) {
+      if (this.state.status !== 'downloaded' || !this._downloadedFile) return { ok: false };
+      try {
+        this._applyPortableUpdate();
+      } catch (err) {
+        this._patch({ status: 'error', error: String((err && err.message) || err).slice(0, 160) });
+        return { ok: false };
+      }
+      return { ok: true };
+    }
     if (this.state.status !== 'downloaded' || !this.auto) return { ok: false };
     setImmediate(() => {
       try {

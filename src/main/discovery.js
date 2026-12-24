@@ -2,7 +2,7 @@
 
 const dgram = require('node:dgram');
 const { EventEmitter } = require('node:events');
-const { broadcastAddresses, subnetHosts } = require('./util');
+const { broadcastAddresses, subnetHosts, localAddresses, choosePeerAddress } = require('./util');
 
 const DEFAULT_PORT = 53320;
 const HEARTBEAT_MS = 1500;
@@ -131,6 +131,8 @@ class Discovery extends EventEmitter {
         name: this.name,
         kind: this.kind,
         port: this.httpPort,
+        // 物理网卡地址：即使对方经由 VPN 虚拟网卡听到广播，也能回到真实局域网地址
+        ips: localAddresses().map((a) => a.address).slice(0, 8),
         ts: Date.now(),
       },
       { sweep }
@@ -165,7 +167,7 @@ class Discovery extends EventEmitter {
         name: String(msg.name || '未知设备').slice(0, 40),
         kind: msg.kind || 'laptop',
         port: Number(msg.port),
-        ip: rinfo.address,
+        ip: choosePeerAddress(msg.ips, rinfo.address),
         lastSeen: now,
         joinedAt: existing ? existing.joinedAt : now,
       };

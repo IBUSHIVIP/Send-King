@@ -298,17 +298,95 @@ test('应用内更新：版本比较与各平台安装包选择', () => {
   assert.equal(compareVersions('1.1.0', '1.1.0'), 0);
   assert.equal(compareVersions('1.1.0', '1.10.0'), -1);
   const assets = [
-    { name: 'Send-King-Setup-1.2.0-x64.exe', browser_download_url: 'https://example.invalid/setup.exe', size: 85e6 },
+    { name: 'Send-King-1.2.0-win-x64.exe', browser_download_url: 'https://example.invalid/portable.exe', size: 85e6 },
     { name: 'Send-King-1.2.0-mac-arm64.dmg', browser_download_url: 'https://example.invalid/arm.dmg' },
     { name: 'Send-King-1.2.0-mac-x64.dmg', browser_download_url: 'https://example.invalid/x64.dmg' },
     { name: 'Send-King-1.2.0-linux-x86_64.AppImage', browser_download_url: 'https://example.invalid/linux.AppImage' },
     { name: 'Send-King-1.2.0-android.apk', browser_download_url: 'https://example.invalid/app.apk' },
     { name: 'Send-King-1.2.0-unsigned.ipa', browser_download_url: 'https://example.invalid/app.ipa' },
   ];
-  assert.equal(pickAsset(assets, 'win32', 'x64').name, 'Send-King-Setup-1.2.0-x64.exe');
+  assert.equal(pickAsset(assets, 'win32', 'x64').name, 'Send-King-1.2.0-win-x64.exe');
   assert.equal(pickAsset(assets, 'darwin', 'arm64').name, 'Send-King-1.2.0-mac-arm64.dmg');
   assert.equal(pickAsset(assets, 'darwin', 'x64').name, 'Send-King-1.2.0-mac-x64.dmg');
   assert.equal(pickAsset(assets, 'linux', 'x64').name, 'Send-King-1.2.0-linux-x86_64.AppImage');
   assert.equal(pickAsset(assets, 'android', 'arm64-v8a').name, 'Send-King-1.2.0-android.apk');
   assert.equal(pickAsset(assets, 'ios', 'arm64').name, 'Send-King-1.2.0-unsigned.ipa');
+  // 免安装版是唯一 exe 时也能被选中
+  assert.equal(pickAsset(assets, 'win32', 'x64').browser_download_url, 'https://example.invalid/portable.exe');
+});
+
+test('VPN / 代理兼容：过滤虚拟网卡地址并优先物理局域网地址', () => {
+  const util = require('../src/main/util');
+  // 虚拟网卡正则与地址判定（Clash fake-ip 198.18/15、APIPA、回环）
+  assert.equal(util.isVirtualAddress('198.18.0.1'), true);
+  assert.equal(util.isVirtualAddress('198.19.255.1'), true);
+  assert.equal(util.isVirtualAddress('169.254.10.2'), true);
+  assert.equal(util.isVirtualAddress('127.0.0.1'), true);
+  assert.equal(util.isVirtualAddress('192.168.1.23'), false);
+  for (const name of ['Meta', 'Clash', 'utun3', 'tun0', 'WireGuard Tunnel', 'Tailscale', 'vEthernet (WSL)', 'VMware Network Adapter VMnet8', 'TAP-Windows Adapter V9', 'docker0']) {
+    assert.equal(util.VIRTUAL_IFACE_RE.test(name), true, name);
+  }
+  for (const name of ['WLAN', '以太网', 'Ethernet', 'Wi-Fi', 'en0', 'wlan0', 'eth0', 'enp3s0']) {
+    assert.equal(util.VIRTUAL_IFACE_RE.test(name), false, name);
+  }
+  // 当前环境的广播地址 / 本机地址不得包含 VPN 虚拟网卡
+  const addrs = util.localAddresses().map((a) => a.address);
+  assert.ok(addrs.every((ip) => !util.isVirtualAddress(ip) && !/^198\.1[89]\./.test(ip)));
+  assert.ok(util.broadcastAddresses().every((ip) => ip !== '198.18.0.3'));
+  // 对端 hello 带物理地址时，即便 rinfo 来自假 IP 虚拟网卡，也应选物理地址
+  assert.equal(util.choosePeerAddress(['192.168.1.50'], '198.18.0.7'), '192.168.1.50');
+  assert.equal(util.choosePeerAddress([], '198.18.0.7'), '198.18.0.7');
+  assert.equal(util.choosePeerAddress(['198.18.0.8', '10.99.99.9'], '198.18.0.7'), '10.99.99.9');
+});
+
+test('默认保存位置为桌面，旧版默认目录自动迁移', () => {
+  const { defaultSaveDir, legacySaveDir, Store } = require('../src/main/config');
+  const dir = defaultSaveDir(path.join('C:', 'Users', 'demo', 'Desktop'));
+  assert.equal(path.basename(dir), 'Desktop');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-cfg-'));
+  try {
+    fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ saveDir: legacySaveDir(), deviceName: '旧设备' }));
+    const st = new Store(tmp, { desktopDir: path.join('C:', 'Users', 'demo', 'Desktop'), name: '旧设备' });
+    assert.equal(path.basename(st.get().saveDir), 'Desktop');
+    // 用户自定义的目录保持不变
+    const tmp2 = path.join(tmp, 'custom');
+    fs.mkdirSync(tmp2, { recursive: true });
+    fs.writeFileSync(path.join(tmp2, 'settings.json'), JSON.stringify({ saveDir: path.join(tmp, '我的文件夹') }));
+    const st2 = new Store(tmp2, { desktopDir: path.join('C:', 'Users', 'demo', 'Desktop') });
+    assert.equal(st2.get().saveDir, path.join(tmp, '我的文件夹'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('免安装版应用内更新：下载到临时目录并进入 downloaded 状态', async () => {
+  const http = require('node:http');
+  const { UpdateManager } = require('../src/main/updater');
+  const payload = Buffer.from('MZ-fake-portable-exe');
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': payload.length });
+    res.end(payload);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const port = srv.address().port;
+    const um = new UpdateManager({ currentVersion: '1.0.0', platform: 'win32', arch: 'x64', portable: true });
+    assert.equal(um.getState().mode, 'portable');
+    um._patch({
+      status: 'available',
+      mode: 'portable',
+      latestVersion: '1.1.0',
+      assetName: 'Send-King-1.1.0-win-x64.exe',
+      downloadUrl: `http://127.0.0.1:${port}/Send-King-1.1.0-win-x64.exe`,
+      size: payload.length,
+    });
+    const st = await um.download();
+    assert.equal(st.status, 'downloaded');
+    assert.equal(st.percent, 100);
+    assert.ok(fs.existsSync(um._downloadedFile));
+    assert.equal(fs.readFileSync(um._downloadedFile).length, payload.length);
+    fs.rmSync(um._downloadedFile, { force: true });
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
 });

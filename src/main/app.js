@@ -21,6 +21,7 @@ class SendKingApp {
       name: opts.name,
       kind: opts.kind,
       saveDir: opts.saveDir,
+      desktopDir: opts.desktopDir,
     });
     this.preferredPort = opts.port ? Number(opts.port) : Number(process.env.SK_PORT) || 0;
     this.httpServer = null;

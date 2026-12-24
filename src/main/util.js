@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
+const http = require('node:http');
+const https = require('node:https');
 
 function newId() {
   return crypto.randomUUID();
@@ -47,23 +49,70 @@ function safeFileName(name) {
   return safeSegment(String(name || '').replace(/[\\/]/g, '_'), '设备');
 }
 
-/** Compute broadcast addresses for every external IPv4 interface. */
-function broadcastAddresses() {
-  const set = new Set(['255.255.255.255']);
+/**
+ * Virtual / VPN / proxy adapters (Clash, Mihomo, sing-box, WireGuard, Tailscale,
+ * ZeroTier, TUN/TAP, Hyper-V, WSL, Docker, VMnet, VBoxNet, OpenVPN, …).
+ * They must not be used for LAN discovery: broadcasts sent through a TUN
+ * adapter (or a fake-ip 198.18.0.0/15 subnet) never reach the real LAN.
+ */
+const VIRTUAL_IFACE_RE =
+  /(utun|^tun\d*|tunnel|^tap\d*|^wg\d*|wireguard|clash|mihomo|sing-?box|nekoray|nekobox|v2ray|shadowsocks|hysteria|tailscale|zerotier|^zt[a-z0-9]{5,}|vethernet|hyper-?v|wsl|docker|^br-|^veth|virbr|vmnet|vboxnet|virtualbox|vmware|parallels|npcap|loopback|^lo\d*$|^ppp\d*|openvpn|anyconnect|globalprotect|fortinet|sangfor|easyconnect|wintun|radmin|hamachi|astrill|letsvpn|vpn|proxy|awdl|^llw|^bridge\d*|^ap\d*|^gif\d*|^stf\d*|^anpi\d*|^meta$)/i;
+
+/** Address ranges that belong to virtual adapters and are useless for LAN traffic. */
+function isVirtualAddress(address) {
+  const p = String(address || '').split('.').map(Number);
+  if (p.length !== 4 || p.some((n) => !Number.isFinite(n))) return true;
+  if (p[0] === 0 || p[0] >= 224) return true;
+  if (p[0] === 127) return true;
+  if (p[0] === 198 && (p[1] === 18 || p[1] === 19)) return true; // Clash / Mihomo fake-ip TUN
+  if (p[0] === 169 && p[1] === 254) return true; // link-local
+  return false;
+}
+
+/**
+ * Enumerate external IPv4 interfaces. Physical NICs come first; virtual / VPN
+ * adapters are skipped whenever at least one physical LAN interface exists.
+ */
+function lanInterfaces() {
+  const physical = [];
+  const virtual = [];
   try {
     const ifaces = os.networkInterfaces();
-    for (const list of Object.values(ifaces)) {
+    for (const [name, list] of Object.entries(ifaces)) {
       for (const info of list || []) {
-        if (info.family !== 'IPv4' || info.internal) continue;
-        const ip = info.address.split('.').map(Number);
-        const mask = (info.netmask || '255.255.255.0').split('.').map(Number);
-        if (ip.length !== 4 || mask.length !== 4) continue;
-        const b = ip.map((v, i) => (v & mask[i]) | (~mask[i] & 255));
-        set.add(b.join('.'));
+        if (info.family !== 'IPv4' && info.family !== 4) continue;
+        if (info.internal) continue;
+        if (isVirtualAddress(info.address)) continue;
+        const item = {
+          name,
+          address: info.address,
+          netmask: info.netmask || '255.255.255.0',
+          virtual: VIRTUAL_IFACE_RE.test(name),
+        };
+        (item.virtual ? virtual : physical).push(item);
       }
     }
   } catch {
     /* ignore */
+  }
+  return physical.length ? physical : virtual;
+}
+
+function ipNum(ip) {
+  const p = String(ip || '').split('.').map(Number);
+  if (p.length !== 4 || p.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) return null;
+  return ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
+}
+
+/** Compute directed broadcast addresses for every usable IPv4 interface. */
+function broadcastAddresses() {
+  const set = new Set(['255.255.255.255']);
+  for (const info of lanInterfaces()) {
+    const ip = info.address.split('.').map(Number);
+    const mask = (info.netmask || '255.255.255.0').split('.').map(Number);
+    if (ip.length !== 4 || mask.length !== 4) continue;
+    const b = ip.map((v, i) => (v & mask[i]) | (~mask[i] & 255));
+    set.add(b.join('.'));
   }
   return [...set];
 }
@@ -76,51 +125,61 @@ function broadcastAddresses() {
 function subnetHosts() {
   const out = [];
   const self = new Set();
-  try {
-    const ifaces = os.networkInterfaces();
-    for (const list of Object.values(ifaces)) {
-      for (const info of list || []) {
-        if (info.family === 'IPv4' && !info.internal) self.add(info.address);
-      }
+  const ifaces = lanInterfaces();
+  for (const info of ifaces) self.add(info.address);
+  for (const info of ifaces) {
+    const ipNumSelf = ipNum(info.address);
+    const maskNum = ipNum(info.netmask || '255.255.255.0');
+    if (ipNumSelf == null || maskNum == null) continue;
+    const net = (ipNumSelf & maskNum) >>> 0;
+    const size = (~maskNum >>> 0) + 1;
+    if (!size || size > 1024 || size < 4) continue; // skip /21 and larger (too noisy)
+    for (let h = 1; h < size - 1; h++) {
+      const addr = (net + h) >>> 0;
+      const s = `${(addr >>> 24) & 255}.${(addr >>> 16) & 255}.${(addr >>> 8) & 255}.${addr & 255}`;
+      if (!self.has(s)) out.push(s);
     }
-    for (const list of Object.values(ifaces)) {
-      for (const info of list || []) {
-        if (info.family !== 'IPv4' || info.internal) continue;
-        const ip = info.address.split('.').map(Number);
-        const mask = (info.netmask || '255.255.255.0').split('.').map(Number);
-        if (ip.length !== 4 || mask.length !== 4) continue;
-        const ipNum = ((ip[0] << 24) | (ip[1] << 16) | (ip[2] << 8) | ip[3]) >>> 0;
-        const maskNum = ((mask[0] << 24) | (mask[1] << 16) | (mask[2] << 8) | mask[3]) >>> 0;
-        const net = ipNum & maskNum;
-        const size = (~maskNum >>> 0) + 1;
-        if (!size || size > 1024 || size < 4) continue; // skip /21 and larger (too noisy)
-        for (let h = 1; h < size - 1; h++) {
-          const addr = (net + h) >>> 0;
-          const s = `${(addr >>> 24) & 255}.${(addr >>> 16) & 255}.${(addr >>> 8) & 255}.${addr & 255}`;
-          if (!self.has(s)) out.push(s);
-        }
-      }
-    }
-  } catch {
-    /* ignore */
   }
   return out;
 }
 
-/** List local IPv4 addresses (for the settings panel). */
+/** List local IPv4 addresses (for the settings panel and hello advertisements). */
 function localAddresses() {
-  const out = [];
-  try {
-    const ifaces = os.networkInterfaces();
-    for (const [name, list] of Object.entries(ifaces)) {
-      for (const info of list || []) {
-        if (info.family === 'IPv4' && !info.internal) out.push({ name, address: info.address });
-      }
-    }
-  } catch {
-    /* ignore */
+  return lanInterfaces().map(({ name, address }) => ({ name, address }));
+}
+
+function sameSubnet(a, b, mask) {
+  const x = ipNum(a);
+  const y = ipNum(b);
+  const m = ipNum(mask);
+  if (x == null || y == null || m == null) return false;
+  return ((x & m) >>> 0) === ((y & m) >>> 0);
+}
+
+/**
+ * Choose the address to use for a peer discovered via UDP.
+ * A peer may be heard through a VPN virtual adapter (or its advertised LAN IP
+ * may be the only way back), so prefer an advertised address that is on one of
+ * our physical LAN subnets, then the UDP source address.
+ */
+function choosePeerAddress(advertised, rinfoAddress) {
+  const list = (Array.isArray(advertised) ? advertised : [])
+    .map((ip) => String(ip || '').trim())
+    .filter((ip) => ip && !isVirtualAddress(ip));
+  const ifaces = lanInterfaces();
+  for (const ip of list) {
+    if (ifaces.some((it) => sameSubnet(ip, it.address, it.netmask))) return ip;
   }
-  return out;
+  const src = String(rinfoAddress || '').trim();
+  if (src && !isVirtualAddress(src)) return src;
+  if (list.length) return list[0];
+  return src || '127.0.0.1';
+}
+
+/** True when a peer IP is on one of our physical LAN subnets. */
+function isSameLan(address) {
+  if (isVirtualAddress(address)) return false;
+  return lanInterfaces().some((it) => sameSubnet(address, it.address, it.netmask));
 }
 
 /**
@@ -200,28 +259,67 @@ function writeJsonAtomic(file, value) {
   fs.renameSync(tmp, file);
 }
 
-/** Small JSON HTTP call to a peer with a hard timeout. */
-async function callJson(url, { method = 'GET', body, timeout = 5000, headers = {} } = {}) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeout);
-  try {
-    const res = await fetch(url, {
-      method,
-      headers: body !== undefined ? { 'content-type': 'application/json', ...headers } : headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: ctrl.signal,
-    });
-    const text = await res.text();
-    let data = null;
+/**
+ * Small JSON HTTP call to a peer with a hard timeout.
+ * Uses node:http directly (never fetch / env proxies) so LAN calls stay direct
+ * even when the system runs a VPN / proxy client.
+ */
+function callJson(url, { method = 'GET', body, timeout = 5000, headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    let u;
     try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = null;
+      u = new URL(url);
+    } catch (err) {
+      reject(err);
+      return;
     }
-    return { ok: res.ok, status: res.status, data };
-  } finally {
-    clearTimeout(timer);
-  }
+    const mod = u.protocol === 'https:' ? https : http;
+    const payload = body !== undefined ? Buffer.from(JSON.stringify(body), 'utf8') : null;
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+    const req = mod.request(
+      {
+        protocol: u.protocol,
+        hostname: u.hostname.replace(/^\[|\]$/g, ''),
+        port: u.port || undefined,
+        path: u.pathname + u.search,
+        method,
+        agent: false,
+        headers: {
+          ...(payload ? { 'content-type': 'application/json', 'content-length': String(payload.length) } : {}),
+          ...headers,
+        },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => {
+          text += c;
+        });
+        res.on('end', () => {
+          let data = null;
+          try {
+            data = text ? JSON.parse(text) : null;
+          } catch {
+            data = null;
+          }
+          const status = res.statusCode || 0;
+          finish(resolve, { ok: status >= 200 && status < 300, status, data });
+        });
+        res.on('error', (err) => finish(reject, err));
+      }
+    );
+    req.setTimeout(timeout, () => {
+      req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }));
+    });
+    req.on('error', (err) => finish(reject, err));
+    if (payload) req.write(payload);
+    req.end();
+  });
 }
 
 module.exports = {
@@ -231,9 +329,14 @@ module.exports = {
   safeSegment,
   safeRelPath,
   safeFileName,
+  VIRTUAL_IFACE_RE,
+  isVirtualAddress,
+  lanInterfaces,
   broadcastAddresses,
   subnetHosts,
   localAddresses,
+  choosePeerAddress,
+  isSameLan,
   expandPaths,
   readJson,
   writeJsonAtomic,

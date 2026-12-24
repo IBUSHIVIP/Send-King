@@ -10,7 +10,30 @@ function defaultDeviceName() {
   return host || '我的设备';
 }
 
-function defaultSaveDir() {
+/**
+ * 默认接收目录：系统桌面（不再落进 Downloads 子文件夹）。
+ * Electron 会传入 app.getPath('desktop')，可正确处理 OneDrive / 中文桌面等重定向；
+ * 无界面运行时按常见桌面位置探测。
+ */
+function defaultSaveDir(desktopDir) {
+  if (desktopDir) return path.resolve(desktopDir);
+  const home = os.homedir();
+  const candidates = [];
+  if (process.env.OneDrive) candidates.push(path.join(process.env.OneDrive, 'Desktop'));
+  if (process.env.OneDriveConsumer) candidates.push(path.join(process.env.OneDriveConsumer, 'Desktop'));
+  candidates.push(path.join(home, 'Desktop'), path.join(home, 'OneDrive', 'Desktop'), path.join(home, '桌面'));
+  for (const dir of candidates) {
+    try {
+      if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return dir;
+    } catch {
+      /* try next */
+    }
+  }
+  return path.join(home, 'Desktop');
+}
+
+/** v1.1 及更早版本写进 settings.json 的旧默认目录，升级后自动迁移到桌面。 */
+function legacySaveDir() {
   return path.join(os.homedir(), 'Downloads', 'Send King');
 }
 
@@ -31,7 +54,7 @@ class Store {
       deviceId: newId(),
       deviceName: opts.name || process.env.SK_NAME || defaultDeviceName(),
       kind: opts.kind || detectKind(),
-      saveDir: opts.saveDir || process.env.SK_SAVE_DIR || defaultSaveDir(),
+      saveDir: opts.saveDir || process.env.SK_SAVE_DIR || defaultSaveDir(opts.desktopDir),
       stealth: false,
       autoAcceptTrusted: false,
       trusted: [],
@@ -41,6 +64,13 @@ class Store {
     this.settings = { ...defaults, ...(saved && typeof saved === 'object' ? saved : {}) };
     if (opts.name) this.settings.deviceName = opts.name;
     if (opts.kind) this.settings.kind = opts.kind;
+    if (!opts.saveDir && !process.env.SK_SAVE_DIR && saved && typeof saved.saveDir === 'string') {
+      try {
+        if (path.resolve(saved.saveDir) === legacySaveDir()) this.settings.saveDir = defaults.saveDir;
+      } catch {
+        /* keep saved */
+      }
+    }
     if (!Array.isArray(this.settings.trusted)) this.settings.trusted = [];
     this._save();
 
@@ -98,4 +128,4 @@ class Store {
   }
 }
 
-module.exports = { Store, defaultSaveDir };
+module.exports = { Store, defaultSaveDir, legacySaveDir };

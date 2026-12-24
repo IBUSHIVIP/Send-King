@@ -70,8 +70,6 @@
     chevronRight: svg('<path d="M9 5l7 7-7 7"/>'),
     sent: svg('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>'),
     received: svg('<path d="M17 7L7 17"/><path d="M7 11v6h6"/>'),
-    list: svg('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="18" r="1" fill="currentColor" stroke="none"/>'),
-    orbit: svg('<circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="8.5"/>'),
     circle: svg('<circle cx="12" cy="12" r="9"/>'),
   };
 
@@ -164,7 +162,6 @@
   let state = null;
   let prevState = null;
   let currentView = 'circle';
-  let listMode = false;
   let circlePage = 0;
   let firstState = true;
   let knownPeers = new Set();
@@ -299,7 +296,7 @@
     const sub = $('#circle-sub');
     const narrow = window.innerWidth < 720;
     sub.textContent =
-      state.peers.length === 0 ? '打开即入圈 · 等待其他设备' : narrow ? `圈内 ${n} 台设备` : `圈内 ${n} 台设备 · 同一 Wi-Fi 自动发现`;
+      state.peers.length === 0 ? '打开即入圈 · 等待其他设备' : narrow ? `圈内 ${n} 台设备` : `圈内 ${n} 台设备 · 自动发现`;
   }
 
   // -------------------------------------------------------------- circle view
@@ -458,28 +455,10 @@
       else tokenText = `${t.holderName} 正在发送`;
     }
     const statusEl = $('#stage-status');
-    const statusText = `同一 Wi-Fi · 圈内 ${peers.length + 1} 台 · ${tokenText}`;
+    const statusText = `圈内 ${peers.length + 1} 台 · ${tokenText}`;
     if (statusEl.dataset.text !== statusText) {
       statusEl.dataset.text = statusText;
-      statusEl.innerHTML = `${ICON.wifi}<span><strong>同一 Wi-Fi</strong> · 圈内 ${peers.length + 1} 台 · ${esc(tokenText)}</span>`;
-    }
-
-    // --- list mode toggling
-    stage.hidden = listMode;
-    const listEl = $('#device-list');
-    listEl.hidden = !listMode;
-    const toggleBtn = $('#btn-list-toggle');
-    const toggleLabel = listMode ? '切换为圆环视图' : '切换为列表视图';
-    if (toggleBtn.getAttribute('aria-label') !== toggleLabel) {
-      toggleBtn.setAttribute('aria-label', toggleLabel);
-      toggleBtn.setAttribute('title', toggleLabel);
-      toggleBtn.setAttribute('aria-pressed', String(listMode));
-      toggleBtn.innerHTML = listMode ? ICON.orbit : ICON.list;
-    }
-
-    if (listMode) {
-      renderDeviceList();
-      return;
+      statusEl.innerHTML = `${ICON.wifi}<span>圈内 ${peers.length + 1} 台 · ${esc(tokenText)}</span>`;
     }
 
     // --- prepare slots (self + peers on this page)
@@ -557,7 +536,7 @@
     const emptyEl = $('#stage-empty');
     emptyEl.hidden = !empty;
     if (empty) {
-      emptyEl.innerHTML = `<p class="stage-empty-title">圈里只有你</p><p class="stage-empty-sub">让其他设备连上同一 Wi-Fi 并打开 Send King，就会自动出现在圈里。</p>`;
+      emptyEl.innerHTML = `<p class="stage-empty-title">圈里只有你</p><p class="stage-empty-sub">让其他设备连上同一局域网并打开 Send King，就会自动出现在 Send-圈里。</p>`;
     }
 
     // --- pager
@@ -581,32 +560,6 @@
     void selfSelected;
   }
 
-  function renderDeviceList() {
-    const sel = state.token.holderId === me() && state.token.phase === 'preparing' && Array.isArray(state.draft && state.draft.targets);
-    const selected = sel ? state.draft.targets : [];
-    const rows = [{ ...state.self, isSelf: true }, ...state.peers];
-    const html = rows
-      .map((d) => {
-        const info = bubbleInfo(d, !!d.isSelf);
-        const stateCls = info.cls === 'is-sending' || info.cls === 'is-receiving' ? 'is-active' : info.cls === 'is-preparing' || info.cls === 'is-queued' ? 'is-gold' : info.cls === 'is-done' ? 'is-success' : '';
-        return `<div class="list-row device-row">
-          <span class="dev-ico" aria-hidden="true">${kindIcon(d.kind)}</span>
-          <span class="dev-main">
-            <span class="dev-name">${esc(d.name)}</span>
-            <span class="dev-sub">${d.isSelf ? '本机 · 在线' : `在线 · ${esc(d.ip || '')}`}</span>
-          </span>
-          <span class="dev-state ${stateCls}">${esc(info.status)}${info.badge ? ` · 第 ${info.badge} 位` : ''}</span>
-          ${!d.isSelf && sel ? `<button class="select-chip" type="button" data-select-device="${esc(d.id)}" aria-pressed="${selected.includes(d.id)}">${selected.includes(d.id) ? '已选择' : '选择'}</button>` : ''}
-        </div>`;
-      })
-      .join('');
-    const full = `<div class="list">${html}</div>`;
-    if (sigs.deviceList !== full) {
-      sigs.deviceList = full;
-      $('#device-list').innerHTML = full;
-    }
-  }
-
   function layoutOrbit() {
     const stage = $('#stage');
     if (!stage || stage.hidden) return;
@@ -623,28 +576,21 @@
     const pagePeers = peers.slice(page * pageSize, page * pageSize + pageSize);
     const empty = pagePeers.length === 0;
 
-    // 椭圆轨道「圈」：横向按可用宽度、纵向按阶段高度自适应，保证气泡不重叠且不压到顶部状态条
+    // 正圆轨道「Send-圈」：横纵共用同一个半径，气泡沿完整圆周均匀分布。
+    // 半径取「水平可用空间」与「垂直可用空间（扣除顶部状态条、底部分页/空圈提示）」的较小值，
+    // 顶部与底部留白不同时通过圆心下移来平衡，保证圆不会被压扁成椭圆。
     const ghostHalf = bubble * 0.25;
-    const padX = (empty ? ghostHalf : bubble / 2) + 12;
-    const padY = (empty ? ghostHalf : bubble / 2) + 14;
-    const cy = h * 0.52;
-    const topLimit = 54;
-    const bottomReserve = empty ? 68 : 10;
-    const rxMax = Math.max(40, w / 2 - 6 - padX);
-    const ryMax = Math.max(40, Math.min(cy - topLimit, h - cy - bottomReserve) - padY);
-    let rx;
-    let ry;
-    if (empty) {
-      rx = Math.min(rxMax, w * 0.3, 270);
-      ry = Math.min(ryMax, h * 0.24, 160);
-    } else {
-      rx = Math.min(rxMax, w * 0.38, 330);
-      ry = Math.min(ryMax, h * 0.3, 190);
-    }
-    const ringW = Math.round(2 * (rx + padX));
-    const ringH = Math.round(2 * (ry + padY));
-    stage.style.setProperty('--ring-w', `${ringW}px`);
-    stage.style.setProperty('--ring-h', `${ringH}px`);
+    const half = empty ? ghostHalf : bubble / 2;
+    const topLimit = 62;
+    const bottomReserve = empty ? 82 : totalPages > 1 ? 72 : 12;
+    const cy = topLimit + (h - topLimit - bottomReserve) / 2;
+    const availX = w / 2 - 12 - half;
+    const availY = (h - topLimit - bottomReserve) / 2 - half;
+    const radius = Math.max(28, Math.min(availX, availY));
+    const ringPad = half + 10;
+    const ringSize = Math.round(2 * (radius + ringPad));
+    stage.style.setProperty('--ring', `${ringSize}px`);
+    stage.style.setProperty('--ring-cy', `${cy.toFixed(1)}px`);
 
     const visible = new Set();
     const selfRefs = bubbleEls.get(state.self.id);
@@ -654,8 +600,8 @@
     }
     pagePeers.forEach((p, i) => {
       const angle = -Math.PI / 2 + (i * 2 * Math.PI) / pagePeers.length;
-      const x = Math.cos(angle) * rx;
-      const y = Math.sin(angle) * ry;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
       const refs = bubbleEls.get(p.id);
       if (refs) {
         refs.slot.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -668,7 +614,7 @@
     ghostEls.forEach((g, i) => {
       // 空圈时用斜向四个位置，避免被顶部状态条或底部文案遮挡
       const angle = -Math.PI * 0.75 + (i * 2 * Math.PI) / ghostEls.length;
-      g.style.transform = `translate(${(Math.cos(angle) * rx).toFixed(1)}px, ${(Math.sin(angle) * ry).toFixed(1)}px)`;
+      g.style.transform = `translate(${(Math.cos(angle) * radius).toFixed(1)}px, ${(Math.sin(angle) * radius).toFixed(1)}px)`;
     });
   }
 
@@ -1211,7 +1157,7 @@
       <div class="list">
         <div class="list-row"><span class="set-row-title">版本</span><span class="set-row-value">Send King ${esc(state.version)}</span></div>
         <div class="list-row"><span class="set-row-title">设备 ID</span><span class="set-row-value">${esc(state.self.id.replace(/-/g, '').slice(0, 8).toUpperCase())}</span></div>
-        <div class="list-row"><span class="set-row-title">自动发现</span><span class="set-row-value">同一 Wi-Fi 广播 · UDP 53320</span></div>
+        <div class="list-row"><span class="set-row-title">自动发现</span><span class="set-row-value">局域网广播 · UDP 53320</span></div>
         <div class="list-row"><span class="set-row-title">开源仓库</span><span class="set-row-value">github.com/IBUSHIVIP/Send-King</span></div>
       </div>`;
   }
@@ -1221,6 +1167,7 @@
       return `<div class="list-row"><div class="set-row-main"><span class="set-row-title">软件更新</span><span class="set-row-desc">当前环境不支持应用内更新</span></div></div>`;
     }
     const st = u.status || 'idle';
+    const inApp = u.mode === 'auto' || u.mode === 'portable';
     let desc = '';
     let action = '';
     if (st === 'idle') {
@@ -1233,16 +1180,15 @@
       desc = `已是最新版本${u.latestVersion ? `（v${esc(u.latestVersion)}）` : ''}`;
       action = `<button class="btn btn--tinted btn--sm" type="button" data-action="check-update">重新检查</button>`;
     } else if (st === 'available') {
-      const auto = u.mode === 'auto';
-      const label = auto ? '下载更新' : IS_MOBILE && u.platform === 'android' ? '下载 APK' : '前往下载';
+      const label = inApp ? '下载更新' : IS_MOBILE && u.platform === 'android' ? '下载 APK' : '前往下载';
       desc = `发现新版本 v${esc(u.latestVersion)}`;
       action = `<button class="btn btn--prominent btn--sm" type="button" data-action="download-update">${label}</button>`;
     } else if (st === 'downloading') {
       desc = `正在下载更新 ${Number(u.percent) || 0}%`;
       action = `<button class="btn btn--tinted btn--sm" type="button" disabled>下载中…</button>`;
     } else if (st === 'downloaded') {
-      desc = `新版本 v${esc(u.latestVersion)} 已下载，重启即可完成更新`;
-      action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">重启并安装</button>`;
+      desc = u.mode === 'portable' ? `新版本 v${esc(u.latestVersion)} 已下载，重启后自动替换并更新` : `新版本 v${esc(u.latestVersion)} 已下载，重启即可完成更新`;
+      action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">${u.mode === 'portable' ? '重启并更新' : '重启并安装'}</button>`;
     } else if (st === 'error') {
       desc = u.error || '检查更新失败';
       action = `<button class="btn btn--tinted btn--sm" type="button" data-action="check-update">重试</button>`;
@@ -1260,7 +1206,7 @@
         const p = Math.max(0, Math.min(100, Number(u.percent) || 0));
         block += `<div class="bar upd-bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100" aria-label="更新下载进度"><i style="width:${Math.max(2, p)}%"></i></div>`;
       }
-      if (st === 'available' && u.mode !== 'auto') {
+      if (st === 'available' && !inApp) {
         const tip =
           IS_MOBILE && u.platform === 'android'
             ? '下载 APK 后直接覆盖安装，无需卸载旧版本，数据不受影响。'
@@ -1268,6 +1214,9 @@
               ? 'iOS 版为未签名安装包，请使用自签工具（如 AltStore / Sideloadly）安装新版。'
               : '将前往 GitHub Releases 下载对应平台的安装包，安装后数据与设置保持不变。';
         block += `<p class="set-row-desc">${tip}</p>`;
+      }
+      if (st === 'available' && u.mode === 'portable') {
+        block += `<p class="set-row-desc">下载完成后自动替换当前程序并重启，无需安装或卸载，设置与记录都会保留。</p>`;
       }
       if (st === 'error' && (u.downloadUrl || u.releaseUrl)) {
         block += `<div class="upd-links"><button class="btn btn--tinted btn--sm" type="button" data-action="open-release">打开发布页</button></div>`;
@@ -1436,10 +1385,10 @@
       }
       case 'download-update': {
         const u = state.update || {};
-        if (u.mode === 'auto') {
+        if (u.mode === 'auto' || u.mode === 'portable') {
           const res = await api('POST', '/api/update/download');
           if (!res.ok) await toastError(res);
-          else showToast('已开始下载更新，下载完成后可一键重启安装', 'info');
+          else showToast(u.mode === 'portable' ? '已开始下载更新，完成后可一键重启更新' : '已开始下载更新，下载完成后可一键重启安装', 'info');
         } else {
           const url = IS_MOBILE && u.platform === 'android' && u.downloadUrl ? u.downloadUrl : u.releaseUrl || u.downloadUrl;
           if (url) await openExternal(url);
@@ -1502,12 +1451,6 @@
       const v = targetBtn.dataset.targetsValue;
       if (v === 'all') api('POST', '/api/draft/targets', { targets: 'all' });
       else if (!Array.isArray(state.draft.targets)) api('POST', '/api/draft/targets', { targets: [] });
-      return;
-    }
-
-    if (e.target.closest('#btn-list-toggle')) {
-      listMode = !listMode;
-      renderCircle();
       return;
     }
 
@@ -1603,10 +1546,6 @@
       else return;
     }
     const stage = $('#stage');
-    if (listMode && on) {
-      listMode = false;
-      renderCircle();
-    }
     stage.classList.toggle('is-dropping', !!on);
   }
 

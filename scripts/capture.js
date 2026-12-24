@@ -191,7 +191,7 @@ async function main() {
   await launch('A', 'MateBook', 'laptop');
   await waitDom(wins.A, () => {
     const el = document.querySelector('#stage-status');
-    return !!(el && el.textContent.includes('同一 Wi-Fi'));
+    return !!(el && el.textContent.includes('圈内'));
   });
   await waitDom(wins.A, () => !!document.querySelector('#stage-empty .stage-empty-title'));
   await shot(wins.A, '01-empty-circle-light.png', 900);
@@ -204,12 +204,7 @@ async function main() {
   await waitDom(wins.A, () => document.querySelectorAll('#orbit .bubble-slot').length === 4);
   await shot(wins.A, '02-circle-4devices-light.png', 1400);
 
-  await clickIn(wins.A, '#btn-list-toggle');
-  await shot(wins.A, '03-list-view-light.png', 600);
-  await clickIn(wins.A, '#btn-list-toggle');
-  await sleep(400);
-
-  console.log('A 取得发送权并添加文件…');
+console.log('A 取得发送权并添加文件…');
   await post(apps.A.port, '/api/token/action', { action: 'acquire', paths: [fx.pdf, fx.xlsx, fx.iso, fx.photos] });
   await waitFor(() => holderIsA() && st('A').draft.files.length >= 4, 8000, 80, 'A preparing');
   await waitDom(wins.A, () => !!document.querySelector('#dock .draft-chip'));

@@ -24,6 +24,17 @@ allprojects {
     }
 }
 
+// 只打 arm64-v8a 一种 ABI：@capawesome/capacitor-nodejs 默认把 3 套 Node 原生库
+// 全部塞进 APK（v1.1.0 达到 356 MB）。现代安卓手机均为 arm64，裁剪后体积大幅下降。
+subprojects {
+    afterEvaluate { project ->
+        if (project.extensions.findByName('android') != null) {
+            project.android.defaultConfig.ndk.abiFilters.clear()
+            project.android.defaultConfig.ndk.abiFilters.add('arm64-v8a')
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
