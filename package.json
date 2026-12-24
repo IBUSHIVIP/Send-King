@@ -5,7 +5,10 @@
   "description": "Send King — 打开即入圈的跨端局域网文件互传工具（Windows / macOS / Linux / Android / iOS）",
   "main": "src/main/main.js",
   "private": true,
-  "author": "IBUSHIVIP",
+  "author": {
+    "name": "IBUSHIVIP",
+    "email": "116560894+IBUSHIVIP@users.noreply.github.com"
+  },
   "license": "MIT",
   "homepage": "https://github.com/IBUSHIVIP/Send-King",
   "repository": {
@@ -101,6 +104,7 @@
     "linux": {
       "icon": "build/icon.png",
       "category": "Utility",
+      "maintainer": "IBUSHIVIP <116560894+IBUSHIVIP@users.noreply.github.com>",
       "artifactName": "Send-King-${version}-linux-${arch}.${ext}",
       "target": [
         {
