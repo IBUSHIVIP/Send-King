@@ -1,0 +1,12 @@
+{
+  "appId": "com.sendking.app",
+  "appName": "Send King",
+  "webDir": "mobile/www",
+  "loggingBehavior": "none",
+  "plugins": {
+    "Nodejs": {
+      "nodeDir": "nodejs",
+      "startMode": "auto"
+    }
+  }
+}

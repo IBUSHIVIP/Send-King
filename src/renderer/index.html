@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Send King</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5h15"/><path d="M4.5 16.5L3 7.5l5.5 4L12 5l3.5 6.5L21 7.5l-1.5 9"/></svg>
+        </span>
+        <span class="brand-name">Send King</span>
+      </div>
+
+      <nav class="nav" aria-label="页面">
+        <button class="nav-item" data-view="circle" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="8.5"/></svg>
+          <span>圈</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></svg>
+          <span>传输记录</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.1a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="self-chip">
+          <span class="self-chip-dot" aria-hidden="true"></span>
+          <span class="self-chip-text">
+            <span class="self-chip-label">本机</span>
+            <span class="self-chip-name" id="sidebar-self-name">—</span>
+          </span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <main class="main" id="main">
+        <!-- ============================== 圈 ============================== -->
+        <section class="view" data-view="circle" id="view-circle">
+          <header class="view-head">
+            <div class="view-head-text">
+              <h1 class="t-large-title">圈</h1>
+              <p class="t-subhead t-secondary" id="circle-sub">打开即入圈</p>
+            </div>
+            <div class="view-head-actions">
+              <button class="icon-btn" id="btn-list-toggle" type="button" aria-pressed="false" aria-label="切换为列表视图" title="切换为列表视图">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="18" r="1" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="stage" id="stage">
+            <div class="stage-status" id="stage-status"></div>
+            <div class="orbit" id="orbit" role="list" aria-label="圈内设备"></div>
+            <div class="stage-empty" id="stage-empty" hidden></div>
+            <div class="pager" id="pager" hidden></div>
+            <div class="drop-hint" id="drop-hint" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+              <span>松手即可发送</span>
+            </div>
+          </div>
+
+          <div class="device-list" id="device-list" hidden></div>
+
+          <div class="dock" id="dock"></div>
+          <div class="dock dock--secondary" id="receiving-dock" hidden></div>
+        </section>
+
+        <!-- ============================== 传输记录 ============================== -->
+        <section class="view" data-view="history" id="view-history" hidden>
+          <header class="view-head">
+            <div class="view-head-text">
+              <h1 class="t-large-title">传输记录</h1>
+              <p class="t-subhead t-secondary" id="history-sub">本机收到和发出的文件</p>
+            </div>
+            <div class="view-head-actions">
+              <button class="btn btn--plain" id="btn-clear-history" type="button" hidden>清空</button>
+            </div>
+          </header>
+          <div id="history-root"></div>
+        </section>
+
+        <!-- ============================== 设置 ============================== -->
+        <section class="view" data-view="settings" id="view-settings" hidden>
+          <header class="view-head">
+            <div class="view-head-text">
+              <h1 class="t-large-title">设置</h1>
+            </div>
+            <div class="view-head-actions"></div>
+          </header>
+          <div id="settings-root"></div>
+        </section>
+      </main>
+    </div>
+
+    <nav class="tabbar glass" aria-label="主导航">
+      <button class="tab" data-view="circle" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="8.5"/></svg>
+        <span>圈</span>
+      </button>
+      <button class="tab" data-view="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></svg>
+        <span>记录</span>
+      </button>
+      <button class="tab" data-view="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.1a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 接收确认卡片 -->
+  <div class="scrim" id="scrim" hidden>
+    <div class="sheet incoming-sheet" id="incoming-sheet" role="dialog" aria-modal="true" aria-labelledby="inc-title" tabindex="-1"></div>
+  </div>
+
+  <div class="toast glass" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

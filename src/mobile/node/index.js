@@ -1,0 +1,60 @@
+'use strict';
+
+// 移动端（Android / iOS）Node 运行时入口。
+// 由 @capawesome/capacitor-nodejs 在应用启动时自动执行：启动同一套本地 HTTP 服务，
+// Capacitor 的 WebView 壳页面（mobile/www/index.html）随后会跳转到
+// http://127.0.0.1:<SK_PORT>/ 显示界面。核心协议与桌面端完全共用 src/main 的代码。
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+let dataDir = '';
+try {
+  // 内置于运行时的桥接模块（仅移动端运行时存在）
+  const { app } = require('bridge');
+  dataDir = app.datadir();
+} catch {
+  dataDir = process.env.SK_DATA_DIR || path.join(process.cwd(), 'sendking-data');
+}
+
+const PORT = Number(process.env.SK_PORT) || 45871;
+process.env.SK_PORT = String(PORT);
+process.env.SK_DATA_DIR = dataDir;
+process.env.SK_SAVE_DIR = process.env.SK_SAVE_DIR || path.join(dataDir, 'Send King');
+process.env.SK_RENDERER_DIR = path.join(__dirname, 'renderer');
+process.env.SK_KIND = process.env.SK_KIND || 'phone';
+process.env.SK_VERSION = require('./package.json').version;
+
+// 首次启动给一个友好的默认设备名（手机上的系统主机名通常是 localhost）
+try {
+  const settingsFile = path.join(dataDir, 'settings.json');
+  if (!fs.existsSync(settingsFile) && !process.env.SK_NAME) process.env.SK_NAME = '我的手机';
+} catch {
+  /* ignore */
+}
+
+const { SendKingApp } = require('./app');
+const { UpdateManager } = require('./updater');
+
+// nodejs-mobile 上 process.platform 为 android / ios（部分构建可能报 darwin）
+const platform = process.platform === 'android' ? 'android' : 'ios';
+
+async function main() {
+  const sk = new SendKingApp({ dataDir });
+  sk.setUpdater(
+    new UpdateManager({
+      currentVersion: process.env.SK_VERSION,
+      platform,
+      arch: process.arch,
+      onChange: () => sk.push(),
+    })
+  );
+  const { port } = await sk.start();
+  console.log(`[sendking] mobile node runtime ready: http://127.0.0.1:${port}`);
+  // 兜底：移动端运行时不允许进程退出，保持事件循环常驻
+  setInterval(() => {}, 1 << 30);
+}
+
+main().catch((err) => {
+  console.error('[sendking] mobile runtime failed:', err && err.stack ? err.stack : err);
+});

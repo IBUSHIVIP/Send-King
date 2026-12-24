@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Send King</string>
+    <string name="title_activity_main">Send King</string>
+    <string name="package_name">com.sendking.app</string>
+    <string name="custom_url_scheme">com.sendking.app</string>
+</resources>

@@ -1,0 +1,407 @@
+'use strict';
+
+/**
+ * UI 截图验收脚本（仅开发用）：
+ *   node_modules\electron\dist\electron.exe scripts\capture.js
+ *
+ * 在同一个 Electron 进程里启动 4 台虚拟设备（A 本机 + B/C/D 圈内设备）与真实窗口，
+ * 通过本地 HTTP API 驱动界面状态，用 capturePage() 把关键界面存到 docs/screenshots/。
+ */
+
+const { app, BrowserWindow, nativeTheme } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { SendKingApp } = require('../src/main/app');
+
+const OUT = path.join(__dirname, '..', 'docs', 'screenshots');
+const TMP = path.join(os.tmpdir(), `sendking-capture-${Date.now()}`);
+const PRELOAD = path.join(__dirname, '..', 'src', 'main', 'preload.js');
+
+// 与可能正在运行的真实 Send King 实例隔离端口，并拉长确认窗口便于截图
+process.env.SK_DISCOVERY_PORT = process.env.SK_DISCOVERY_PORT || '53421';
+process.env.SK_DECISION_WINDOW_MS = '45000';
+process.env.SK_INCOMING_WINDOW_MS = '45000';
+
+// 隐藏/被遮挡的窗口不会持续出帧，截图前必须让窗口真实可见并停止后台节流
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-gpu-vsync');
+
+const util = require('node:util');
+const LOG_FILE = path.join(os.tmpdir(), 'sendking-capture.log');
+fs.writeFileSync(LOG_FILE, '');
+const rawLog = console.log.bind(console);
+const logLine = (s) => {
+  try {
+    fs.appendFileSync(LOG_FILE, `${s}\n`);
+  } catch {
+    /* ignore */
+  }
+};
+console.log = (...a) => {
+  logLine(a.map((x) => (typeof x === 'string' ? x : util.inspect(x))).join(' '));
+  rawLog(...a);
+};
+console.error = (...a) => {
+  logLine(`ERR ${a.map((x) => (x && x.stack) || String(x)).join(' ')}`);
+};
+process.on('uncaughtException', (err) => {
+  logLine(`UNCAUGHT ${(err && err.stack) || err}`);
+  app.exit(1);
+});
+process.on('unhandledRejection', (err) => {
+  logLine(`UNHANDLED ${(err && err.stack) || err}`);
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(fn, timeout = 10000, interval = 80, label = 'condition') {
+  const t0 = Date.now();
+  for (;;) {
+    let v = false;
+    try {
+      v = await fn();
+    } catch {
+      v = false;
+    }
+    if (v) return v;
+    if (Date.now() - t0 > timeout) throw new Error(`等待超时: ${label}`);
+    await sleep(interval);
+  }
+}
+
+async function post(port, p, body) {
+  const res = await fetch(`http://127.0.0.1:${port}${p}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* ignore */
+  }
+  if (!res.ok) throw new Error(`POST ${p} -> ${res.status} ${JSON.stringify(data)}`);
+  return data;
+}
+
+function overlayColors() {
+  return { color: 'rgba(0,0,0,0)', symbolColor: nativeTheme.shouldUseDarkColors ? '#ffffff' : '#1d1d1f', height: 44 };
+}
+
+let winSeq = 0;
+async function createWindow(port, width = 1180, height = 820) {
+  const n = winSeq++;
+  const win = new BrowserWindow({
+    width,
+    height,
+    x: 24 + n * 26,
+    y: 20 + n * 22,
+    show: false,
+    title: 'Send King',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlayColors(),
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  });
+  await win.loadURL(`http://127.0.0.1:${port}/`);
+  // 截图要求确定性的最终帧：把过渡/入场动画压缩为瞬间完成
+  await win.webContents.insertCSS(
+    '*, *::before, *::after { transition-duration: 0.001s !important; transition-delay: 0s !important; animation-duration: 0.001s !important; animation-delay: 0s !important; }'
+  );
+  win.showInactive();
+  return win;
+}
+
+async function shot(win, name, preDelay = 0) {
+  if (preDelay) await sleep(preDelay);
+  const img = await win.webContents.capturePage();
+  const buf = img.toPNG();
+  fs.writeFileSync(path.join(OUT, name), buf);
+  const size = img.getSize();
+  console.log(`  saved ${name} (${size.width}x${size.height}, ${Math.round(buf.length / 1024)} KB)`);
+}
+
+async function clickIn(win, selector) {
+  const ok = await win.webContents.executeJavaScript(
+    `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`
+  );
+  if (!ok) throw new Error(`click target not found: ${selector}`);
+}
+
+async function waitDom(win, fn, timeout = 8000, label = 'dom') {
+  return waitFor(() => win.webContents.executeJavaScript(`(${fn.toString()})()`), timeout, 50, label);
+}
+
+function prepareFixtures() {
+  const dir = path.join(TMP, 'fixtures');
+  const photos = path.join(dir, '设计稿');
+  fs.mkdirSync(photos, { recursive: true });
+  const pdf = path.join(dir, '项目方案.pdf');
+  fs.writeFileSync(pdf, Buffer.alloc(Math.round(2.4 * 1024 * 1024), 7));
+  const xlsx = path.join(dir, '预算表.xlsx');
+  fs.writeFileSync(xlsx, Buffer.alloc(356 * 1024, 3));
+  const p1 = path.join(photos, '封面.jpg');
+  fs.writeFileSync(p1, Buffer.alloc(1_800_000, 9));
+  const p2 = path.join(photos, '细节.png');
+  fs.writeFileSync(p2, Buffer.alloc(940_000, 5));
+  const iso = path.join(dir, '设计素材备份.iso');
+  const fd = fs.openSync(iso, 'w');
+  fs.ftruncateSync(fd, 700 * 1024 * 1024); // 稀疏大文件，用于截到传输中/接收中的进度界面
+  fs.closeSync(fd);
+  return { dir, pdf, xlsx, photos, iso };
+}
+
+const apps = {};
+const wins = {};
+
+async function launch(key, name, kind, width, height) {
+  const a = new SendKingApp({
+    dataDir: path.join(TMP, `data-${key}`),
+    saveDir: path.join(TMP, `recv-${key}`),
+    name,
+    kind,
+  });
+  await a.start();
+  apps[key] = a;
+  wins[key] = await createWindow(a.port, width, height);
+  return a;
+}
+
+const st = (k) => apps[k].getState();
+const holderIsA = () => st('A').token.holderId === st('A').self.id;
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.mkdirSync(TMP, { recursive: true });
+  nativeTheme.themeSource = 'light';
+  const fx = prepareFixtures();
+
+  console.log('启动设备 A（单独一台）…');
+  await launch('A', 'MateBook', 'laptop');
+  await waitDom(wins.A, () => {
+    const el = document.querySelector('#stage-status');
+    return !!(el && el.textContent.includes('同一 Wi-Fi'));
+  });
+  await waitDom(wins.A, () => !!document.querySelector('#stage-empty .stage-empty-title'));
+  await shot(wins.A, '01-empty-circle-light.png', 900);
+
+  console.log('B / C / D 打开软件，自动入圈…');
+  await launch('B', '小米 15', 'phone');
+  await launch('C', '办公 PC', 'desktop');
+  await launch('D', 'vivo X80', 'phone');
+  await waitFor(() => st('A').peers.length === 3 && st('B').peers.length === 3 && st('C').peers.length === 3, 15000, 150, 'peer discovery');
+  await waitDom(wins.A, () => document.querySelectorAll('#orbit .bubble-slot').length === 4);
+  await shot(wins.A, '02-circle-4devices-light.png', 1400);
+
+  await clickIn(wins.A, '#btn-list-toggle');
+  await shot(wins.A, '03-list-view-light.png', 600);
+  await clickIn(wins.A, '#btn-list-toggle');
+  await sleep(400);
+
+  console.log('A 取得发送权并添加文件…');
+  await post(apps.A.port, '/api/token/action', { action: 'acquire', paths: [fx.pdf, fx.xlsx, fx.iso, fx.photos] });
+  await waitFor(() => holderIsA() && st('A').draft.files.length >= 4, 8000, 80, 'A preparing');
+  await waitDom(wins.A, () => !!document.querySelector('#dock .draft-chip'));
+  await shot(wins.A, '04-preparing-light.png', 800);
+
+  console.log('B 排队…');
+  await post(apps.B.port, '/api/token/action', { action: 'acquire' });
+  await waitFor(() => st('B').myToken.position === 1 && st('A').token.queue.length === 1, 6000, 80, 'B queued');
+  await waitDom(wins.B, () => {
+    const t = document.querySelector('#dock');
+    return !!(t && t.textContent.includes('第 1 位'));
+  });
+  await shot(wins.B, '05-queued-light.png', 800);
+  await post(apps.B.port, '/api/token/action', { action: 'leave' });
+  await waitFor(() => st('A').token.queue.length === 0, 6000, 80, 'B left queue');
+  await sleep(300);
+
+  console.log('A 切换到「指定设备」…');
+  const cId = st('C').self.id;
+  await post(apps.A.port, '/api/draft/targets', { targets: [cId] });
+  await waitDom(wins.A, () => !!document.querySelector('.bubble-slot.is-selectable.is-selected'));
+  await shot(wins.A, '06-preparing-pick-light.png', 800);
+  await post(apps.A.port, '/api/draft/targets', { targets: 'all' });
+  await sleep(400);
+
+  console.log('A 发布分享（一发多）…');
+  await post(apps.A.port, '/api/send/publish', {});
+  await waitFor(() => {
+    const s = st('A').sending;
+    return s && s.phase === 'waiting';
+  }, 6000, 60, 'A waiting');
+  await waitFor(() => st('B').incoming.length === 1 && st('C').incoming.length === 1 && st('D').incoming.length === 1, 6000, 60, 'incoming everywhere');
+  await waitDom(wins.A, () => {
+    const el = document.querySelector('#dock #send-wait-note');
+    return !!(el && !el.hidden);
+  });
+  await shot(wins.A, '07-waiting-light.png', 900);
+  await waitDom(wins.B, () => !!document.querySelector('#incoming-sheet .inc-file'));
+  await shot(wins.B, '08-incoming-light.png', 700);
+
+  console.log('B、C 接收，D 拒绝…');
+  const incB = st('B').incoming[0];
+  await post(apps.B.port, `/api/incoming/${incB.id}/accept`, { fileIds: incB.files.map((f) => f.fileId), trust: false });
+  const incC = st('C').incoming[0];
+  await post(apps.C.port, `/api/incoming/${incC.id}/accept`, { fileIds: incC.files.map((f) => f.fileId), trust: false });
+  const incD = st('D').incoming[0];
+  await post(apps.D.port, `/api/incoming/${incD.id}/reject`, {});
+
+  await waitFor(() => {
+    const s = st('A').sending;
+    return s && s.phase === 'transferring';
+  }, 8000, 20, 'A transferring');
+  await waitDom(wins.A, () => {
+    const el = document.querySelector('#send-meta');
+    return !!(el && el.textContent.includes('/s'));
+  }, 12000, 'A live speed');
+  await shot(wins.A, '09-transferring-light.png');
+
+  await waitDom(wins.B, () => {
+    const el = document.querySelector('.recv-card .recv-pct');
+    if (!el) return false;
+    const n = parseInt(el.textContent, 10);
+    return n >= 10 && n <= 90;
+  }, 12000, 'B receiving mid progress');
+  await shot(wins.B, '10-receiving-light.png');
+
+  await waitFor(() => {
+    const a = st('A');
+    return !a.sending && a.history.some((h) => h.direction === 'sent' && h.status === 'done');
+  }, 40000, 120, 'A send finished');
+  console.log('  发送完成：', st('A').history[0] && st('A').history[0].detail);
+  await sleep(500);
+
+  console.log('传输记录 / 设置…');
+  await clickIn(wins.A, '.nav-item[data-view="history"]');
+  await waitDom(wins.A, () => !!document.querySelector('#history-root .hist-row'));
+  await shot(wins.A, '11-history-light.png', 700);
+  await clickIn(wins.A, '.nav-item[data-view="settings"]');
+  await waitDom(wins.A, () => !!document.querySelector('#settings-root #set-name'));
+  await shot(wins.A, '12-settings-light.png', 600);
+  await clickIn(wins.A, '.nav-item[data-view="circle"]');
+  // 等发送完成的瞬时提示（toast / 气泡绿色高亮）自然消失，再截深色稳定态
+  await sleep(3600);
+
+  // ---------------------------------------------------------------- dark
+  console.log('深色模式…');
+  nativeTheme.themeSource = 'dark';
+  for (const w of Object.values(wins)) {
+    try {
+      w.setBackgroundColor('#000000');
+      w.setTitleBarOverlay(overlayColors());
+    } catch {
+      /* ignore */
+    }
+  }
+  await sleep(900);
+  await shot(wins.A, '13-circle-dark.png');
+
+  await post(apps.A.port, '/api/token/action', { action: 'acquire', paths: [fx.pdf, fx.xlsx] });
+  await waitFor(() => holderIsA() && st('A').draft.files.length === 2, 8000, 80, 'A preparing dark');
+  await waitDom(wins.A, () => !!document.querySelector('#dock .draft-chip'));
+  await shot(wins.A, '14-preparing-dark.png', 800);
+
+  await post(apps.A.port, '/api/send/publish', {});
+  await waitFor(() => st('B').incoming.length === 1, 6000, 60, 'B incoming dark');
+  await waitDom(wins.B, () => !!document.querySelector('#incoming-sheet .inc-file'));
+  await shot(wins.B, '15-incoming-dark.png', 800);
+  for (const k of ['B', 'C', 'D']) {
+    const inc = st(k).incoming[0];
+    if (inc) await post(apps[k].port, `/api/incoming/${inc.id}/reject`, {});
+  }
+  await waitFor(() => !st('A').sending, 10000, 100, 'A rejected share finalized');
+  await sleep(3600); // 等 toast 与红色高亮消退
+
+  // -------------------------------------------------------------- narrow
+  console.log('窄屏（< 900px）布局…');
+  nativeTheme.themeSource = 'light';
+  for (const w of Object.values(wins)) {
+    try {
+      w.setBackgroundColor('#f2f2f7');
+      w.setTitleBarOverlay(overlayColors());
+    } catch {
+      /* ignore */
+    }
+  }
+  wins.A.setSize(430, 860);
+  await waitDom(wins.A, () => window.innerWidth <= 440 && !!document.querySelector('.tabbar'));
+  await shot(wins.A, '16-narrow-circle.png', 1100);
+
+  wins.B.setSize(400, 860);
+  await sleep(500);
+  await post(apps.A.port, '/api/token/action', { action: 'acquire', paths: [fx.pdf, fx.photos] });
+  await waitFor(() => holderIsA() && st('A').draft.files.length >= 3, 8000, 80, 'A preparing narrow');
+  await sleep(300);
+  await post(apps.A.port, '/api/send/publish', {});
+  await waitFor(() => st('B').incoming.length === 1, 6000, 60, 'B incoming narrow');
+  await waitDom(wins.B, () => window.innerWidth <= 420 && !!document.querySelector('#incoming-sheet .inc-file'));
+  await shot(wins.B, '17-narrow-incoming.png', 1000);
+  for (const k of ['B', 'C', 'D']) {
+    const inc = st(k).incoming[0];
+    if (inc) await post(apps[k].port, `/api/incoming/${inc.id}/reject`, {});
+  }
+  await waitFor(() => !st('A').sending, 10000, 100, 'A narrow share finalized');
+  await sleep(3600);
+  console.log('全部截图完成。');
+}
+
+app.on('window-all-closed', () => {
+  /* 截图脚本自己控制退出时机 */
+});
+
+app
+  .whenReady()
+  .then(main)
+  .then(async () => {
+    for (const w of Object.values(wins)) {
+      try {
+        w.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+    for (const a of Object.values(apps)) {
+      try {
+        await a.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    await sleep(300);
+    try {
+      fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      /* ignore */
+    }
+    app.exit(0);
+  })
+  .catch(async (err) => {
+    console.error('截图失败:', err);
+    for (const w of Object.values(wins)) {
+      try {
+        w.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+    for (const a of Object.values(apps)) {
+      try {
+        await a.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    app.exit(1);
+  });

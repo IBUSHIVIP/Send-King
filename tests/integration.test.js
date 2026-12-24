@@ -1,0 +1,314 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+// Short windows keep the test fast.
+process.env.SK_DECISION_WINDOW_MS = '1800';
+process.env.SK_INCOMING_WINDOW_MS = '1800';
+
+const { SendKingApp } = require('../src/main/app');
+const { sleep } = require('../src/main/util');
+
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'sendking-test-'));
+
+function makeApp(key, name) {
+  const dataDir = path.join(ROOT, key, 'data');
+  const saveDir = path.join(ROOT, key, 'received');
+  fs.mkdirSync(saveDir, { recursive: true });
+  return new SendKingApp({ dataDir, saveDir, name, kind: 'laptop' });
+}
+
+async function api(app, method, p, body) {
+  const res = await fetch(`http://127.0.0.1:${app.port}${p}`, {
+    method,
+    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* ignore */
+  }
+  return { status: res.status, data };
+}
+
+async function waitFor(label, fn, timeout = 12000, interval = 100) {
+  const started = Date.now();
+  let lastErr;
+  while (Date.now() - started < timeout) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (err) {
+      lastErr = err;
+    }
+    await sleep(interval);
+  }
+  throw new Error(`waitFor timeout: ${label}${lastErr ? ' :: ' + lastErr.message : ''}`);
+}
+
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function makeSourceFiles(dir) {
+  fs.mkdirSync(path.join(dir, 'photos'), { recursive: true });
+  const files = [];
+  const small = path.join(dir, 'readme.txt');
+  fs.writeFileSync(small, '你好，Send King！\nhello circle\n');
+  files.push(small);
+  const bin = path.join(dir, 'photos', 'random-1.bin');
+  fs.writeFileSync(bin, crypto.randomBytes(1024 * 1024 * 2 + 137));
+  files.push(bin);
+  const nested = path.join(dir, 'photos', 'deep');
+  fs.mkdirSync(nested, { recursive: true });
+  const bin2 = path.join(nested, 'random-2.bin');
+  fs.writeFileSync(bin2, crypto.randomBytes(300 * 1024));
+  files.push(bin2);
+  return files;
+}
+
+test('Send King core: circle discovery, single sender token, one-to-many share', async (t) => {
+  const A = makeApp('a', '阿杰的笔记本');
+  const B = makeApp('b', '小米 15');
+  const C = makeApp('c', '办公室 PC');
+  const apps = [A, B, C];
+  t.after(async () => {
+    for (const app of apps) await app.stop();
+  });
+
+  await A.start();
+  await B.start();
+  await C.start();
+
+  // ---- 1. opening the app = joining the circle automatically
+  await waitFor('A sees 2 peers', () => A.getState().peers.length === 2);
+  await waitFor('B sees 2 peers', () => B.getState().peers.length === 2);
+  await waitFor('C sees 2 peers', () => C.getState().peers.length === 2);
+  const stA0 = A.getState();
+  assert.equal(stA0.peers.length, 2);
+  assert.equal(stA0.peers[0].name === '小米 15' || stA0.peers[0].name === '办公室 PC', true);
+  assert.equal(stA0.token.phase, 'idle');
+
+  // ---- 2. token: only one sender at a time, others queue FIFO
+  const r1 = await api(A, 'POST', '/api/token/action', { action: 'acquire' });
+  assert.equal(r1.status, 200);
+  await waitFor('A holds token', () => A.getState().token.holderId === A.store.get().deviceId);
+  await waitFor('B sees A as holder', () => B.getState().token.holderId === A.store.get().deviceId);
+  await waitFor('C sees A as holder', () => C.getState().token.holderId === A.store.get().deviceId);
+
+  const rB = await api(B, 'POST', '/api/token/action', { action: 'acquire' });
+  assert.equal(rB.status, 200);
+  assert.equal(rB.data.result.granted, false);
+  assert.equal(rB.data.result.position, 1);
+  const rC = await api(C, 'POST', '/api/token/action', { action: 'acquire' });
+  assert.equal(rC.data.result.granted, false);
+  assert.equal(rC.data.result.position, 2);
+  await waitFor('A queue has B then C', () => {
+    const q = A.getState().token.queue.map((x) => x.id);
+    return q.length === 2 && q[0] === B.store.get().deviceId && q[1] === C.store.get().deviceId;
+  });
+
+  // ---- 3. A publishes a folder + files to everyone
+  const srcDir = path.join(ROOT, 'src');
+  const files = makeSourceFiles(srcDir);
+  const add = await api(A, 'POST', '/api/draft/add', { paths: [srcDir] });
+  assert.equal(add.data.draft.files.some((f) => f.relPath.replace(/\\\\/g, '/') === 'src/photos/random-1.bin'), true);
+  assert.equal(add.status, 200);
+  assert.equal(add.data.draft.files.length, 3);
+  assert.ok(add.data.draft.totalSize > 2 * 1024 * 1024);
+
+  const pub = await api(A, 'POST', '/api/send/publish');
+  assert.equal(pub.status, 200, JSON.stringify(pub.data));
+
+  // B and C both get a confirmation card
+  await waitFor('B incoming', () => B.getState().incoming.length === 1);
+  await waitFor('C incoming', () => C.getState().incoming.length === 1);
+  const incB = B.getState().incoming[0];
+  const incC = C.getState().incoming[0];
+  assert.equal(incB.files.length, 3);
+  assert.equal(incB.fromName, '阿杰的笔记本');
+
+  // B accepts only the txt file; C accepts everything
+  const txtFile = incB.files.find((f) => f.name === 'readme.txt');
+  const accB = await api(B, 'POST', `/api/incoming/${incB.id}/accept`, { fileIds: [txtFile.fileId] });
+  assert.equal(accB.status, 200);
+  const accC = await api(C, 'POST', `/api/incoming/${incC.id}/accept`, {});
+  assert.equal(accC.status, 200);
+
+  await waitFor('A finished sending', () => A.getState().sending === null && A.getState().history.length >= 1, 20000);
+  const histA = A.getState().history[0];
+  assert.equal(histA.direction, 'sent');
+  assert.equal(histA.status, 'done');
+
+  // B received only the txt file, contents identical
+  await waitFor('B received', () => B.getState().receiving.length === 0 && B.getState().history.length >= 1);
+  const recDirB = B.getState().history[0].openPath;
+  const gotTxt = path.join(recDirB, 'src', 'readme.txt');
+  assert.equal(fs.existsSync(gotTxt), true);
+  assert.equal(sha256(gotTxt), sha256(files[0]));
+  assert.equal(fs.existsSync(path.join(recDirB, 'src', 'photos', 'random-1.bin')), false);
+
+  // C received all three, folder structure preserved
+  await waitFor('C received', () => C.getState().receiving.length === 0 && C.getState().history.length >= 1);
+  const recDirC = C.getState().history[0].openPath;
+  assert.equal(sha256(path.join(recDirC, 'src', 'readme.txt')), sha256(files[0]));
+  assert.equal(sha256(path.join(recDirC, 'src', 'photos', 'random-1.bin')), sha256(files[1]));
+  assert.equal(sha256(path.join(recDirC, 'src', 'photos', 'deep', 'random-2.bin')), sha256(files[2]));
+
+  // ---- 4. token released -> B (first in queue) is promoted automatically
+  await waitFor('B promoted to holder', () => B.getState().token.holderId === B.store.get().deviceId && B.getState().token.phase === 'preparing');
+  await waitFor('A sees B holder', () => A.getState().token.holderId === B.store.get().deviceId);
+  assert.equal(A.getState().token.queue.length, 1);
+
+  // ---- 5. B sends to A (accept) and C (reject)
+  const addB = await api(B, 'POST', '/api/draft/add', { paths: [files[1]] });
+  assert.equal(addB.status, 200);
+  const pubB = await api(B, 'POST', '/api/send/publish');
+  assert.equal(pubB.status, 200, JSON.stringify(pubB.data));
+  await waitFor('A incoming from B', () => A.getState().incoming.length === 1);
+  await waitFor('C incoming from B', () => C.getState().incoming.length === 1);
+  await api(A, 'POST', `/api/incoming/${A.getState().incoming[0].id}/accept`, {});
+  await api(C, 'POST', `/api/incoming/${C.getState().incoming[0].id}/reject`, {});
+  await waitFor('B finished (mixed result)', () => B.getState().sending === null && B.getState().history[0].id !== histA.id, 20000);
+  const histB = B.getState().history[0];
+  assert.equal(histB.direction, 'sent');
+  assert.equal(histB.status, 'done');
+  assert.match(histB.detail, /已送达 1 台设备/);
+  const recDirA = A.getState().history[0].openPath;
+  await waitFor('A saved file', () => fs.existsSync(path.join(A.getState().history[0].openPath, 'random-1.bin')));
+  assert.equal(sha256(path.join(recDirA, 'random-1.bin')), sha256(files[1]));
+  // rejected receiver shows the updated state on the sender
+  assert.equal(C.getState().incoming.length, 0);
+
+  // ---- 6. C is promoted next, publishes, everyone rejects -> token released
+  await waitFor('C promoted', () => C.getState().token.holderId === C.store.get().deviceId);
+  await waitFor('C can prepare', () => C.getState().token.phase === 'preparing');
+  await api(C, 'POST', '/api/draft/add', { paths: [files[0]] });
+  const pubC = await api(C, 'POST', '/api/send/publish');
+  assert.equal(pubC.status, 200, JSON.stringify(pubC.data));
+  await waitFor('A incoming from C', () => A.getState().incoming.length === 1);
+  await waitFor('B incoming from C', () => B.getState().incoming.length === 1);
+  await api(A, 'POST', `/api/incoming/${A.getState().incoming[0].id}/reject`, {});
+  // B lets it time out on purpose
+  await waitFor('C sending null after reject/timeout', () => C.getState().sending === null, 10000);
+  assert.equal(C.getState().history[0].status, 'rejected');
+  await waitFor('token free', () => C.getState().token.holderId === null && C.getState().token.phase === 'idle');
+  // B's pending card expired on its own
+  await waitFor('B incoming expired', () => B.getState().incoming.length === 0, 5000);
+
+  // ---- 7. queue cancel: B acquires, A queues, A cancels
+  const acq = await api(B, 'POST', '/api/token/action', { action: 'acquire' });
+  assert.equal(acq.status, 200);
+  await waitFor('B holds again', () => B.getState().token.holderId === B.store.get().deviceId, 5000);
+  await api(A, 'POST', '/api/token/action', { action: 'acquire' });
+  await waitFor('A queued', () => A.getState().myToken.position === 1, 5000);
+  await api(A, 'POST', '/api/token/action', { action: 'leave' });
+  await waitFor('A no longer queued', () => A.getState().myToken.position === 0 && A.getState().token.queue.length === 0, 5000);
+  await api(B, 'POST', '/api/token/action', { action: 'leave' });
+  await waitFor('token free again', () => B.getState().token.holderId === null, 5000);
+
+  // ---- 8. stealth mode hides a device and makes it ignore the circle
+  const setStealth = await api(C, 'POST', '/api/settings', { stealth: true });
+  assert.equal(setStealth.status, 200);
+  await waitFor('A no longer sees C', () => A.getState().peers.length === 1, 9000);
+  await waitFor('B no longer sees C', () => B.getState().peers.length === 1, 9000);
+  await waitFor('C sees nobody', () => C.getState().peers.length === 0, 3000);
+  await api(C, 'POST', '/api/settings', { stealth: false });
+  await waitFor('C is back', () => A.getState().peers.length === 2 && C.getState().peers.length === 2, 9000);
+
+  // ---- 9. a fourth device appears automatically
+  const D = makeApp('d', 'iPad');
+  await D.start();
+  apps.push(D);
+  await waitFor('D sees 3 peers', () => D.getState().peers.length === 3, 9000);
+  await waitFor('A sees D', () => A.getState().peers.length === 3, 9000);
+  assert.ok(D.getState().settings);
+});
+
+test('移动端上传：/api/draft/upload 把文件写入发件箱并加入草稿', async () => {
+  process.env.SK_NO_SWEEP = '1';
+  const dataDir = path.join(ROOT, 'upload', 'data');
+  const saveDir = path.join(ROOT, 'upload', 'received');
+  fs.mkdirSync(saveDir, { recursive: true });
+  const U = new SendKingApp({ dataDir, saveDir, name: '手机', kind: 'phone' });
+  await U.start();
+  try {
+    // 没有发送权时拒绝上传
+    const denied = await fetch(`http://127.0.0.1:${U.port}/api/draft/upload`, {
+      method: 'POST',
+      headers: { 'x-file-name': encodeURIComponent('a.txt'), 'content-type': 'application/octet-stream' },
+      body: Buffer.from('nope'),
+    });
+    assert.equal(denied.status, 409);
+
+    const acq = await api(U, 'POST', '/api/token/action', { action: 'acquire' });
+    assert.equal(acq.status, 200, JSON.stringify(acq.data));
+    await waitFor(
+      'sole device holds token',
+      () => {
+        const s = U.getState();
+        return s.myToken.isHolder && s.token.phase === 'preparing';
+      },
+      6000
+    );
+
+    const body = Buffer.from('hello from a phone webview');
+    const res = await fetch(`http://127.0.0.1:${U.port}/api/draft/upload`, {
+      method: 'POST',
+      headers: {
+        'x-file-name': encodeURIComponent('旅行照片.jpg'),
+        'x-file-rel': encodeURIComponent('相册/旅行照片.jpg'),
+        'content-type': 'application/octet-stream',
+      },
+      body,
+    });
+    assert.equal(res.status, 200, await res.clone().text());
+    const st = U.getState();
+    assert.equal(st.draft.files.length, 1);
+    assert.equal(st.draft.files[0].name, '旅行照片.jpg');
+    assert.equal(st.draft.files[0].relPath.split(/[\\/]/).join('/'), '相册/旅行照片.jpg');
+    assert.equal(st.draft.files[0].size, body.length);
+
+    // 上传的文件真实落盘在 dataDir/outbox 下
+    const uploaded = fs.readdirSync(path.join(dataDir, 'outbox'));
+    assert.equal(uploaded.length, 1);
+    assert.equal(fs.readFileSync(path.join(dataDir, 'outbox', uploaded[0]), 'utf8'), body.toString('utf8'));
+
+    // 移除草稿文件
+    const rm = await api(U, 'POST', '/api/draft/remove', { fileId: st.draft.files[0].id });
+    assert.equal(rm.status, 200);
+    assert.equal(U.getState().draft.files.length, 0);
+  } finally {
+    delete process.env.SK_NO_SWEEP;
+    await U.stop();
+  }
+});
+
+test('应用内更新：版本比较与各平台安装包选择', () => {
+  const { compareVersions, pickAsset } = require('../src/main/updater');
+  assert.equal(compareVersions('1.2.0', '1.1.0'), 1);
+  assert.equal(compareVersions('v1.1.1', '1.1.0'), 1);
+  assert.equal(compareVersions('1.1.0', '1.1.0'), 0);
+  assert.equal(compareVersions('1.1.0', '1.10.0'), -1);
+  const assets = [
+    { name: 'Send-King-Setup-1.2.0-x64.exe', browser_download_url: 'https://example.invalid/setup.exe', size: 85e6 },
+    { name: 'Send-King-1.2.0-mac-arm64.dmg', browser_download_url: 'https://example.invalid/arm.dmg' },
+    { name: 'Send-King-1.2.0-mac-x64.dmg', browser_download_url: 'https://example.invalid/x64.dmg' },
+    { name: 'Send-King-1.2.0-linux-x86_64.AppImage', browser_download_url: 'https://example.invalid/linux.AppImage' },
+    { name: 'Send-King-1.2.0-android.apk', browser_download_url: 'https://example.invalid/app.apk' },
+    { name: 'Send-King-1.2.0-unsigned.ipa', browser_download_url: 'https://example.invalid/app.ipa' },
+  ];
+  assert.equal(pickAsset(assets, 'win32', 'x64').name, 'Send-King-Setup-1.2.0-x64.exe');
+  assert.equal(pickAsset(assets, 'darwin', 'arm64').name, 'Send-King-1.2.0-mac-arm64.dmg');
+  assert.equal(pickAsset(assets, 'darwin', 'x64').name, 'Send-King-1.2.0-mac-x64.dmg');
+  assert.equal(pickAsset(assets, 'linux', 'x64').name, 'Send-King-1.2.0-linux-x86_64.AppImage');
+  assert.equal(pickAsset(assets, 'android', 'arm64-v8a').name, 'Send-King-1.2.0-android.apk');
+  assert.equal(pickAsset(assets, 'ios', 'arm64').name, 'Send-King-1.2.0-unsigned.ipa');
+});

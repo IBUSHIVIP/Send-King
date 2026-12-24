@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Send King</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", "Roboto", "Microsoft YaHei", sans-serif;
+      background: #f2f2f7;
+      color: #1d1d1f;
+      -webkit-font-smoothing: antialiased;
+      padding: 24px;
+    }
+    .boot { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 320px; }
+    .mark {
+      width: 76px; height: 76px; border-radius: 20px;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(180deg, #2f7bf6 0%, #1c5be0 60%, #1546b8 100%);
+      box-shadow: 0 12px 30px rgba(21, 70, 184, 0.32);
+      color: #fff;
+    }
+    .mark svg { width: 44px; height: 44px; }
+    .name { margin-top: 18px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .msg { margin-top: 10px; font-size: 15px; color: #6e6e73; line-height: 1.5; }
+    .spinner {
+      margin-top: 22px; width: 22px; height: 22px; border-radius: 50%;
+      border: 2.5px solid rgba(0, 122, 255, 0.18); border-top-color: #007aff;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-color-scheme: dark) {
+      body { background: #000; color: #f5f5f7; }
+      .msg { color: #a1a1a6; }
+      .spinner { border-color: rgba(10, 132, 255, 0.25); border-top-color: #0a84ff; }
+    }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+  </style>
+</head>
+<body>
+  <div class="boot">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5h15"/><path d="M4.5 16.5L3 7.5l5.5 4L12 5l3.5 6.5L21 7.5l-1.5 9"/></svg>
+    </div>
+    <div class="name">Send King</div>
+    <div class="msg" id="msg" role="status">正在启动本地传输服务…</div>
+    <div class="spinner" aria-hidden="true"></div>
+  </div>
+  <script>
+    (function () {
+      // 与 src/mobile/node/index.js 中的 SK_PORT 保持一致
+      var PORT = 45871;
+      var base = 'http://127.0.0.1:' + PORT;
+      var startedAt = Date.now();
+      var done = false;
+      function probe() {
+        if (done) return;
+        fetch(base + '/api/state', { mode: 'no-cors', cache: 'no-store' })
+          .then(function () {
+            if (done) return;
+            done = true;
+            location.replace(base + '/');
+          })
+          .catch(function () {
+            if (Date.now() - startedAt > 25000) {
+              document.getElementById('msg').textContent =
+                '本地服务启动超时。请完全退出应用后重新打开；若仍然失败，请确认已安装最新版 Send King。';
+              return;
+            }
+            setTimeout(probe, 350);
+          });
+      }
+      probe();
+    })();
+  </script>
+</body>
+</html>

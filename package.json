@@ -1,0 +1,121 @@
+{
+  "name": "send-king",
+  "productName": "Send King",
+  "version": "1.1.0",
+  "description": "Send King — 打开即入圈的跨端局域网文件互传工具（Windows / macOS / Linux / Android / iOS）",
+  "main": "src/main/main.js",
+  "private": true,
+  "author": "IBUSHIVIP",
+  "license": "MIT",
+  "homepage": "https://github.com/IBUSHIVIP/Send-King",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IBUSHIVIP/Send-King.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "start:headless": "node src/main/standalone.js",
+    "test": "node --test tests/integration.test.js",
+    "contrast": "node scripts/contrast.mjs src/renderer/styles.css",
+    "mobile:prepare": "node scripts/build-mobile.mjs",
+    "mobile:sync": "node scripts/build-mobile.mjs && cap sync"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1",
+    "@capawesome/capacitor-nodejs": "0.4.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.sendking.app",
+    "productName": "Send King",
+    "copyright": "Copyright © 2026 IBUSHIVIP",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/main/**/*",
+      "src/renderer/**/*",
+      "!src/main/standalone.js",
+      "package.json"
+    ],
+    "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "IBUSHIVIP",
+        "repo": "Send-King",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "artifactName": "Send-King-Setup-${version}-${arch}.${ext}",
+      "shortcutName": "Send King"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "identity": null,
+      "artifactName": "Send-King-${version}-mac-${arch}.${ext}",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "artifactName": "Send-King-${version}-linux-${arch}.${ext}",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}

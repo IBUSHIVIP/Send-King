@@ -1,0 +1,246 @@
+'use strict';
+
+const dgram = require('node:dgram');
+const { EventEmitter } = require('node:events');
+const { broadcastAddresses, subnetHosts } = require('./util');
+
+const DEFAULT_PORT = 53320;
+const HEARTBEAT_MS = 1500;
+const PEER_TIMEOUT_MS = 6000;
+const SWEEP_EVERY = 3; // every Nth heartbeat also sweeps the local subnet via unicast
+
+/**
+ * Zero-config circle membership over UDP broadcast.
+ *
+ * Every running Send King instance announces itself every 1.5 s. Any device
+ * that hears a new id adds it to the circle; a device that stays silent for
+ * 6 s (or says goodbye) leaves the circle. Nothing is configured by hand:
+ * opening the app is joining the circle.
+ */
+class Discovery extends EventEmitter {
+  constructor({ id, name, kind, httpPort, stealth = false, port }) {
+    super();
+    this.id = id;
+    this.name = name;
+    this.kind = kind;
+    this.httpPort = httpPort;
+    this.stealth = !!stealth;
+    this.port = Number(port || process.env.SK_DISCOVERY_PORT || DEFAULT_PORT);
+    this.peers = new Map();
+    this.socket = null;
+    this._heartbeat = null;
+    this._pruneTimer = null;
+    this._hb = 0;
+    this._sweepIps = null;
+    this._sweepIpsAt = 0;
+    // Unicast sweep: keeps phones (whose OS filters UDP broadcast) discoverable.
+    this.sweep = process.env.SK_NO_SWEEP !== '1';
+    this._stopped = false;
+  }
+
+  _subnetTargets() {
+    const now = Date.now();
+    if (!this._sweepIps || now - this._sweepIpsAt > 30000) {
+      try {
+        this._sweepIps = subnetHosts();
+      } catch {
+        this._sweepIps = [];
+      }
+      this._sweepIpsAt = now;
+    }
+    return this._sweepIps;
+  }
+
+  _sendPacket(buf, addr, port) {
+    try {
+      this.socket.send(buf, 0, buf.length, port || this.port, addr, () => {});
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /**
+   * Send to every broadcast address, every already known peer (unicast, so a
+   * device that cannot receive broadcast still gets token / activity messages)
+   * and — when sweeping — every host of the local subnet(s).
+   */
+  _sendAll(obj, { sweep = false, force = false } = {}) {
+    if (!this.socket || this._stopped) return;
+    if (this.stealth && !force) return;
+    const buf = Buffer.from(JSON.stringify(obj));
+    const seen = new Set();
+    const send = (addr) => {
+      if (!addr || seen.has(addr)) return;
+      seen.add(addr);
+      this._sendPacket(buf, addr, this.port);
+    };
+    for (const addr of broadcastAddresses()) send(addr);
+    for (const p of this.peers.values()) if (p && p.ip) send(p.ip);
+    if (sweep && this.sweep) {
+      for (const ip of this._subnetTargets()) send(ip);
+    }
+  }
+
+  start() {
+    return new Promise((resolve, reject) => {
+      const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      this.socket = socket;
+      let settled = false;
+
+      socket.on('error', (err) => {
+        this.emit('error', err);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      });
+
+      socket.on('message', (buf, rinfo) => this._onMessage(buf, rinfo));
+
+      socket.bind(this.port, '0.0.0.0', () => {
+        try {
+          socket.setBroadcast(true);
+        } catch {
+          /* some networks refuse; unicast still works */
+        }
+        settled = true;
+        this._hb = 0;
+        if (!this.stealth) this.announce(true);
+        this._heartbeat = setInterval(() => {
+          this._hb += 1;
+          if (!this.stealth) this.announce(this._hb % SWEEP_EVERY === 0);
+        }, HEARTBEAT_MS);
+        this._pruneTimer = setInterval(() => this._prune(), 1000);
+        if (this._heartbeat.unref) this._heartbeat.unref();
+        if (this._pruneTimer.unref) this._pruneTimer.unref();
+        resolve();
+      });
+    });
+  }
+
+  _sendRaw(obj) {
+    this._sendAll(obj);
+  }
+
+  announce(sweep = false) {
+    this._sendAll(
+      {
+        t: 'hello',
+        v: 1,
+        id: this.id,
+        name: this.name,
+        kind: this.kind,
+        port: this.httpPort,
+        ts: Date.now(),
+      },
+      { sweep }
+    );
+  }
+
+  broadcast(obj) {
+    this._sendAll(obj);
+  }
+
+  sayBye() {
+    this._sendAll({ t: 'bye', id: this.id, ts: Date.now() }, { force: true });
+  }
+
+  _onMessage(buf, rinfo) {
+    if (this._stopped || this.stealth) return;
+    let msg;
+    try {
+      msg = JSON.parse(buf.toString('utf8'));
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.id === this.id) return; // own broadcast
+
+    if (msg.t === 'hello') {
+      if (!msg.id || !msg.port) return;
+      const existing = this.peers.get(msg.id);
+      const now = Date.now();
+      const peer = {
+        id: msg.id,
+        name: String(msg.name || '未知设备').slice(0, 40),
+        kind: msg.kind || 'laptop',
+        port: Number(msg.port),
+        ip: rinfo.address,
+        lastSeen: now,
+        joinedAt: existing ? existing.joinedAt : now,
+      };
+      this.peers.set(msg.id, peer);
+      if (!existing) this.emit('join', peer);
+      else if (existing.name !== peer.name || existing.port !== peer.port || existing.ip !== peer.ip) {
+        this.emit('update', peer);
+      }
+      this.emit('peers');
+    } else if (msg.t === 'bye') {
+      if (this.peers.delete(msg.id)) {
+        this.emit('leave', msg.id);
+        this.emit('peers');
+      }
+    } else if (msg.t === 'tstate') {
+      this.emit('tstate', msg);
+    } else if (msg.t === 'activity') {
+      this.emit('activity', msg);
+    }
+  }
+
+  _prune() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, peer] of this.peers) {
+      if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
+        this.peers.delete(id);
+        changed = true;
+        this.emit('leave', id);
+      }
+    }
+    if (changed) this.emit('peers');
+  }
+
+  getPeers() {
+    return [...this.peers.values()];
+  }
+
+  getPeer(id) {
+    return this.peers.get(id) || null;
+  }
+
+  setName(name) {
+    this.name = name;
+    this.announce();
+  }
+
+  setStealth(stealth) {
+    const on = !!stealth;
+    if (on === this.stealth) return;
+    this.stealth = on;
+    if (on) {
+      this.sayBye();
+      const ids = [...this.peers.keys()];
+      this.peers.clear();
+      for (const id of ids) this.emit('leave', id);
+      this.emit('peers');
+    } else {
+      this.announce();
+    }
+  }
+
+  stop() {
+    if (this._stopped) return;
+    this.sayBye();
+    this._stopped = true;
+    clearInterval(this._heartbeat);
+    clearInterval(this._pruneTimer);
+    try {
+      this.socket && this.socket.close();
+    } catch {
+      /* ignore */
+    }
+    this.socket = null;
+  }
+}
+
+module.exports = { Discovery, DISCOVERY_PORT: DEFAULT_PORT, HEARTBEAT_MS, PEER_TIMEOUT_MS };
