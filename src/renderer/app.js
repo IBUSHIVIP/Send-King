@@ -91,6 +91,18 @@
 
   const APK_BRIDGE = IS_MOBILE && /Android/i.test(navigator.userAgent || '') ? window.SendKingAndroid : null;
 
+  // Android 17（API 37）起必须获得「本地网络」运行时权限，否则局域网发现 / 传输会被系统拦截
+  function localNetworkBlocked() {
+    if (!IS_MOBILE || !/Android/i.test(navigator.userAgent || '')) return false;
+    const bridge = APK_BRIDGE || window.SendKingAndroid;
+    if (!bridge || typeof bridge.localNetworkStatus !== 'function') return false;
+    try {
+      return String(bridge.localNetworkStatus()) !== 'granted';
+    } catch {
+      return false;
+    }
+  }
+
   // ------------------------------------------------------------------ 外部链接
   async function openExternal(url) {
     if (!url) return;
@@ -538,7 +550,11 @@
     const emptyEl = $('#stage-empty');
     emptyEl.hidden = !empty;
     if (empty) {
-      emptyEl.innerHTML = `<p class="stage-empty-title">圈里只有你</p><p class="stage-empty-sub">让其他设备连上同一局域网并打开 Send King，就会自动出现在 Send-圈里。</p>`;
+      if (localNetworkBlocked()) {
+        emptyEl.innerHTML = `<p class="stage-empty-title">允许 Send King 访问本地网络</p><p class="stage-empty-sub">Android 17 起需要先授权「本地网络」，才能发现同一 Wi-Fi 下的其他设备。允许后它们会自动出现在 Send-圈里。</p><button class="btn btn--prominent btn--sm stage-empty-btn" type="button" data-action="grant-local-network">允许访问本地网络</button>`;
+      } else {
+        emptyEl.innerHTML = `<p class="stage-empty-title">圈里只有你</p><p class="stage-empty-sub">让其他设备连上同一局域网并打开 Send King，就会自动出现在 Send-圈里。</p>`;
+      }
     }
 
     // --- pager
@@ -584,7 +600,7 @@
     const ghostHalf = bubble * 0.25;
     const half = empty ? ghostHalf : bubble / 2;
     const topLimit = 62;
-    const bottomReserve = empty ? 82 : totalPages > 1 ? 72 : 12;
+    const bottomReserve = empty ? (localNetworkBlocked() ? 156 : 82) : totalPages > 1 ? 72 : 12;
     const cy = topLimit + (h - topLimit - bottomReserve) / 2;
     const availX = w / 2 - 12 - half;
     const availY = (h - topLimit - bottomReserve) / 2 - half;
@@ -1439,6 +1455,19 @@
         else showToast('正在重启并安装更新…', 'info');
         break;
       }
+      case 'grant-local-network': {
+        const bridge = APK_BRIDGE || window.SendKingAndroid;
+        if (bridge && typeof bridge.requestLocalNetwork === 'function') {
+          try {
+            bridge.requestLocalNetwork();
+          } catch {
+            showToast('请到系统设置中允许 Send King 访问本地网络', 'error');
+          }
+        } else {
+          showToast('请到系统设置中允许 Send King 访问本地网络', 'info');
+        }
+        break;
+      }
       case 'open-release': {
         const u = state.update || {};
         await openExternal(u.downloadUrl || u.releaseUrl || 'https://github.com/IBUSHIVIP/Send-King/releases');
@@ -1630,6 +1659,10 @@
       dragDepth = 0;
       setDropUI(false);
       await handleDrop(e.dataTransfer.files);
+    });
+
+    window.addEventListener('sk-local-network', () => {
+      if (state) renderCircle();
     });
 
     const ro = new ResizeObserver(() => layoutOrbit());

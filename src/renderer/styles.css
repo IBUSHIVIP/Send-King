@@ -740,6 +740,7 @@ body:not(.is-electron) .sidebar { padding-top: 20px; }
 }
 .stage-empty-title { font-size: var(--text-headline); font-weight: 600; color: var(--label); margin: 0; }
 .stage-empty-sub { font-size: var(--text-footnote); color: var(--label-2); margin: 4px auto 0; max-width: 540px; }
+.stage-empty-btn { pointer-events: auto; margin-top: 10px; }
 
 .pager {
   position: absolute;

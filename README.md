@@ -99,7 +99,7 @@ git push origin main --tags
   - `util.js` 识别并跳过 VPN / 虚拟网卡（Clash、Mihomo、sing-box、WireGuard、Tailscale、ZeroTier、TUN/TAP、Hyper-V / WSL、VMware / VirtualBox、Docker 等）以及 `198.18.0.0/15` 假 IP 段、`169.254/16`、回环地址；广播只发往物理网卡的定向广播地址，单播扫描也只扫物理网卡子网；仅当机器没有任何物理网卡时才回退使用虚拟网卡。
   - 每台设备的 `hello` 会附带自己的物理局域网 IPv4 列表（`ips`），接收方用 `choosePeerAddress` 优先选择与自己在同一物理子网的地址，避免经 VPN 虚拟网卡听到广播后拿到不可达的假 IP。
   - 节点间 API 调用（发现协调、发送请求、文件流）使用 `node:http` 直连指定 IP，不经过 `fetch` 或环境代理；Electron 侧额外设置 `--no-proxy-server` 并对默认 session 执行 `setProxy({ mode: 'direct' })`，保证开启系统代理 / TUN 时本地界面与传输链路不受影响。
-- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，并注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
+- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序，并在启动时动态申请 Android 17（API 37）强制要求的 `ACCESS_LOCAL_NETWORK` 本地网络权限（未授权时界面会显示「允许访问本地网络」引导按钮，而不是静默空圈）；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES`、`ACCESS_LOCAL_NETWORK` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
 - **iOS 原生补丁**：`Info.plist` 增加 `NSLocalNetworkUsageDescription` 与 `NSAllowsLocalNetworking`（允许访问本地 HTTP 服务）。
 
 ## 界面
@@ -236,6 +236,7 @@ Get-Content (Join-Path $env:TEMP 'sendking-capture.log') -Encoding UTF8 -Tail 25
 - **移动端未经真机验证**：Android / iOS 工程、原生补丁、CI 构建脚本已就绪，但打包只在 GitHub Actions 上进行；本机没有 Android SDK / Xcode，**没有在真机上跑过**。首次 tag 推送后的 Actions 运行结果与真机表现（尤其是局域网发现与权限弹窗）需要以实际构建为准，如构建报错请查看 Actions 日志。
 - **iOS 限制最多**：产物是未签名 IPA，需要自签工具安装；iOS 14+ 对 UDP 广播 / 组播需要 Multicast Networking 权限（需 Apple 审核），本项目改用「子网单播扫描」兜底发现，但仍受系统本地网络权限与 Wi-Fi 省电策略影响，两/多台 iOS 设备之间能否稳定互发现需实测；iOS 无法自动更新，只能用自签工具重装新版。
 - **macOS 自动更新**：未签名应用无法走 Squirrel 自动更新，已退回「检查到新版本 → 前往下载 dmg」，覆盖安装不丢数据。
+- **Android 本地网络权限（Android 17+）**：项目 `targetSdk = 37`，在 Android 17 上系统默认禁止访问本地网络（UDP 广播 / 单播、局域网 TCP 都会被拦截并返回 `EPERM`，只有 `127.0.0.1` 回环不受影响），表现为每台设备都只看到自己、各自像一个独立空圈。新版已声明并在启动时申请 `ACCESS_LOCAL_NETWORK` 运行时权限；若首次弹窗被拒绝，圈内空状态会显示「允许访问本地网络」按钮（再次拒绝后自动跳到本应用的系统权限设置页），授权后 1–2 秒内同一 Wi-Fi 下的设备就会自动加入同一个 Send-圈。
 - **Android 存储**：接收的文件保存在应用私有目录（`应用内「Send King」文件夹`），暂不支持更改保存位置或在系统文件选择器中直接浏览；发送端可从系统文件选择器选取任意文件 / 文件夹上传。Android 应用内更新首次需要允许 Send King「安装未知应用」，按系统提示覆盖安装即可（数据保留）。
 - **移动端文件上传**：选中的文件会先复制到应用 `outbox/` 再发送（不保留原路径，保留文件名与文件夹相对路径）。
 - **网络**：依赖同一局域网；跨网段、AP 隔离、公司 Wi-Fi 客户端隔离下可能互相发现不到。首次运行 Windows 防火墙可能询问是否放行专用网络（若弹窗被误点拒绝，请在「Windows 防火墙 → 允许应用通过防火墙」中放行 Send King）。开启梯子（Clash / Mihomo / WireGuard / Tailscale 等）时软件会自动跳过虚拟网卡、优先物理局域网地址并直连传输；但如果代理开启了「全局 TUN + 劫持局域网 / 私有网段」之类的强力规则，仍需在代理规则中把局域网网段设为 `DIRECT`（或将本机局域网地址加入绕过列表）。

@@ -45,4 +45,6 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- 应用内更新：允许调起系统安装程序覆盖安装新版 APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 17（API 37）起以 SDK 37 为目标平台必须动态申请，否则局域网 UDP / TCP 全部被系统拦截 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 </manifest>

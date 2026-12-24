@@ -426,3 +426,24 @@ test('Android 应用内更新：APK 下载到应用私有 updates 目录，安�
     fs.rmSync(updateDir, { recursive: true, force: true });
   }
 });
+
+test('Android 17 本地网络权限：清单声明、启动申请并提供界面授权入口', () => {
+  const root = path.join(__dirname, '..');
+  const manifest = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /android\.permission\.ACCESS_LOCAL_NETWORK/);
+  const activity = fs.readFileSync(
+    path.join(root, 'android', 'app', 'src', 'main', 'java', 'com', 'sendking', 'app', 'MainActivity.java'),
+    'utf8'
+  );
+  assert.match(activity, /ACCESS_LOCAL_NETWORK/);
+  assert.match(activity, /requestPermissions/);
+  assert.match(activity, /localNetworkStatus/);
+  assert.match(activity, /requestLocalNetwork/);
+  const renderer = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  assert.match(renderer, /localNetworkBlocked/);
+  assert.match(renderer, /grant-local-network/);
+  // 同一个局域网内的所有设备自动组成一个圈：发现消息必须带 hello / tstate / activity 广播
+  const discovery = fs.readFileSync(path.join(root, 'src', 'main', 'discovery.js'), 'utf8');
+  assert.match(discovery, /t: 'hello'/);
+  assert.match(discovery, /subnetHosts\(\)/);
+});
