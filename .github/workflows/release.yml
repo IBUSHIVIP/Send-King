@@ -86,7 +86,7 @@ jobs:
           SDKMGR="$(find "$SDK_DIR/cmdline-tools" -maxdepth 4 -type f -name sdkmanager 2>/dev/null | head -n 1)"
           echo "sdkmanager=$SDKMGR"
           yes | "$SDKMGR" --licenses > /dev/null || true
-          "$SDKMGR" "platform-tools" "platforms;android-36" "build-tools;37.0.0"
+          "$SDKMGR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Install dependencies
         run: npm ci
