@@ -89,6 +89,8 @@
   document.body.classList.toggle('is-electron', IS_ELECTRON);
   document.body.classList.toggle('is-mobile', IS_MOBILE);
 
+  const APK_BRIDGE = IS_MOBILE && /Android/i.test(navigator.userAgent || '') ? window.SendKingAndroid : null;
+
   // ------------------------------------------------------------------ 外部链接
   async function openExternal(url) {
     if (!url) return;
@@ -1167,7 +1169,8 @@
       return `<div class="list-row"><div class="set-row-main"><span class="set-row-title">软件更新</span><span class="set-row-desc">当前环境不支持应用内更新</span></div></div>`;
     }
     const st = u.status || 'idle';
-    const inApp = u.mode === 'auto' || u.mode === 'portable';
+    const apkMode = u.mode === 'apk';
+    const inApp = u.mode === 'auto' || u.mode === 'portable' || apkMode;
     let desc = '';
     let action = '';
     if (st === 'idle') {
@@ -1187,8 +1190,16 @@
       desc = `正在下载更新 ${Number(u.percent) || 0}%`;
       action = `<button class="btn btn--tinted btn--sm" type="button" disabled>下载中…</button>`;
     } else if (st === 'downloaded') {
-      desc = u.mode === 'portable' ? `新版本 v${esc(u.latestVersion)} 已下载，重启后自动替换并更新` : `新版本 v${esc(u.latestVersion)} 已下载，重启即可完成更新`;
-      action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">${u.mode === 'portable' ? '重启并更新' : '重启并安装'}</button>`;
+      if (apkMode) {
+        desc = `新版本 v${esc(u.latestVersion)} 已下载，点击安装后按系统提示覆盖安装`;
+        action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">安装更新</button>`;
+      } else if (u.mode === 'portable') {
+        desc = `新版本 v${esc(u.latestVersion)} 已下载，重启后自动替换并更新`;
+        action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">重启并更新</button>`;
+      } else {
+        desc = `新版本 v${esc(u.latestVersion)} 已下载，重启即可完成更新`;
+        action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">重启并安装</button>`;
+      }
     } else if (st === 'error') {
       desc = u.error || '检查更新失败';
       action = `<button class="btn btn--tinted btn--sm" type="button" data-action="check-update">重试</button>`;
@@ -1217,6 +1228,12 @@
       }
       if (st === 'available' && u.mode === 'portable') {
         block += `<p class="set-row-desc">下载完成后自动替换当前程序并重启，无需安装或卸载，设置与记录都会保留。</p>`;
+      }
+      if (apkMode && st === 'available') {
+        block += `<p class="set-row-desc">在应用内下载 APK，完成后直接调起系统安装程序覆盖安装，无需卸载旧版本，数据不受影响。</p>`;
+      }
+      if (apkMode && st === 'downloaded') {
+        block += `<p class="set-row-desc">首次安装需要允许 Send King「安装未知应用」，按系统提示完成覆盖安装即可。</p>`;
       }
       if (st === 'error' && (u.downloadUrl || u.releaseUrl)) {
         block += `<div class="upd-links"><button class="btn btn--tinted btn--sm" type="button" data-action="open-release">打开发布页</button></div>`;
@@ -1385,10 +1402,12 @@
       }
       case 'download-update': {
         const u = state.update || {};
-        if (u.mode === 'auto' || u.mode === 'portable') {
+        if (u.mode === 'auto' || u.mode === 'portable' || u.mode === 'apk') {
           const res = await api('POST', '/api/update/download');
           if (!res.ok) await toastError(res);
-          else showToast(u.mode === 'portable' ? '已开始下载更新，完成后可一键重启更新' : '已开始下载更新，下载完成后可一键重启安装', 'info');
+          else if (u.mode === 'portable') showToast('已开始下载更新，完成后可一键重启更新', 'info');
+          else if (u.mode === 'apk') showToast('已开始下载更新，完成后点击「安装更新」', 'info');
+          else showToast('已开始下载更新，下载完成后可一键重启安装', 'info');
         } else {
           const url = IS_MOBILE && u.platform === 'android' && u.downloadUrl ? u.downloadUrl : u.releaseUrl || u.downloadUrl;
           if (url) await openExternal(url);
@@ -1396,6 +1415,25 @@
         break;
       }
       case 'install-update': {
+        const u = state.update || {};
+        if (u.mode === 'apk') {
+          const bridge = APK_BRIDGE || window.SendKingAndroid;
+          if (!bridge || typeof bridge.installApk !== 'function') {
+            showToast('当前版本不支持应用内安装，请重新下载安装包', 'error');
+            break;
+          }
+          let result = '';
+          try {
+            result = String(bridge.installApk() || '');
+          } catch {
+            result = 'error';
+          }
+          if (result === 'permission') showToast('请允许 Send King 安装未知应用，返回后再点一次「安装更新」', 'info');
+          else if (result === 'started') showToast('已打开系统安装程序，请按提示完成更新', 'info');
+          else if (result === 'missing') showToast('更新包不存在，请重新下载', 'error');
+          else showToast('无法打开系统安装程序，请检查「安装未知应用」权限', 'error');
+          break;
+        }
         const res = await api('POST', '/api/update/install');
         if (!res.ok) await toastError(res);
         else showToast('正在重启并安装更新…', 'info');

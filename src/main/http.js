@@ -271,7 +271,7 @@ async function handleApi(app, req, res, url, method) {
       return sendJson(res, 200, { ok: true, update });
     }
     if (p === '/api/update/download') {
-      // 自动更新模式下会开始后台下载并即时返回；手动模式由界面打开 downloadUrl
+      // 自动更新 / 免安装版 / Android 应用内更新：开始后台下载并即时返回；仅 iOS 等手动模式由界面打开发布页
       app.updater.download().catch(() => {});
       return sendJson(res, 200, { ok: true, update: app.updater.getState() });
     }

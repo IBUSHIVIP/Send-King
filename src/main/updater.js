@@ -68,9 +68,10 @@ function pickAsset(assets = [], platform, arch = 'x64') {
  * - mode "portable" : Windows 免安装单文件版。从 GitHub Releases 下载新的
  *                     portable exe，退出后由批处理脚本原地替换旧文件并重启，
  *                     无需安装 / 卸载。
- * - mode "manual"   : mobile app or any build where the auto channel is not
- *                     available (unsigned macOS build, dev run, …). It checks
- *                     the GitHub Releases API and hands the asset URL to the UI.
+ * - mode "apk"      : Android 应用内更新。下载新版 APK 到应用私有目录，
+ *                     再由界面调用系统安装程序覆盖安装，全程不跳浏览器。
+ * - mode "manual"   : iOS 或任何无法应用内安装的构建。只检查 GitHub Releases
+ *                     API 并把下载页交给界面。
  */
 class UpdateManager {
   constructor({
@@ -79,6 +80,8 @@ class UpdateManager {
     arch = process.arch,
     electronUpdater = null,
     portable = false,
+    apk = false,
+    updateDir = '',
     onQuit = null,
     repo = REPO,
     onChange = () => {},
@@ -90,6 +93,8 @@ class UpdateManager {
     this.onChange = onChange;
     this.auto = electronUpdater || null;
     this.portable = !!portable && !this.auto;
+    this.apk = !!apk && !this.auto && !this.portable;
+    this.customUpdateDir = updateDir || '';
     this.onQuit = onQuit;
     this._downloadedFile = '';
     this._downloading = false;
@@ -99,7 +104,7 @@ class UpdateManager {
     this._release = null;
     this.state = {
       status: 'idle', // idle | checking | not-available | available | downloading | downloaded | error
-      mode: this.auto ? 'auto' : this.portable ? 'portable' : 'manual',
+      mode: this.auto ? 'auto' : this.portable ? 'portable' : this.apk ? 'apk' : 'manual',
       currentVersion: this.currentVersion,
       latestVersion: '',
       notes: '',
@@ -316,7 +321,7 @@ class UpdateManager {
     }
     try {
       const rel = await this._githubRelease();
-      this._applyRelease(rel, this.portable ? 'portable' : 'manual');
+      this._applyRelease(rel, this.portable ? 'portable' : this.apk ? 'apk' : 'manual');
     } catch (err) {
       if (err && err.code === 'NO_RELEASE') {
         this._patch({ status: 'not-available', error: '', checkedAt: Date.now() });
@@ -328,7 +333,7 @@ class UpdateManager {
   }
 
   _updateDir() {
-    const dir = path.join(os.tmpdir(), 'send-king-update');
+    const dir = this.customUpdateDir || path.join(os.tmpdir(), 'send-king-update');
     try {
       fs.mkdirSync(dir, { recursive: true });
     } catch {
@@ -406,7 +411,7 @@ class UpdateManager {
       }
       return this.getState();
     }
-    if (this.state.mode === 'portable' && this.portable) {
+    if ((this.state.mode === 'portable' && this.portable) || (this.state.mode === 'apk' && this.apk)) {
       if (this._downloading) return this.getState();
       if (!this.state.downloadUrl) {
         this._patch({ status: 'error', error: '该版本没有可下载的安装包' });
@@ -415,7 +420,9 @@ class UpdateManager {
       this._downloading = true;
       this._patch({ status: 'downloading', percent: 0, error: '' });
       const dir = this._updateDir();
-      const dest = path.join(dir, String(this.state.assetName || 'Send-King-update.exe').replace(/[^\w.\-]+/g, '_'));
+      // Android 使用固定文件名，原生安装桥从应用私有目录 updates/send-king-update.apk 读取
+      const name = this.apk ? 'send-king-update.apk' : String(this.state.assetName || 'Send-King-update.exe').replace(/[^\w.\-]+/g, '_');
+      const dest = path.join(dir, name);
       try {
         try {
           fs.rmSync(dest, { force: true });
@@ -505,6 +512,10 @@ class UpdateManager {
         return { ok: false };
       }
       return { ok: true };
+    }
+    if (this.state.mode === 'apk' && this.apk) {
+      // 安装由界面调用 Android 原生桥（FileProvider + 系统安装程序）完成
+      return { ok: false, needsNative: true };
     }
     if (this.state.status !== 'downloaded' || !this.auto) return { ok: false };
     setImmediate(() => {

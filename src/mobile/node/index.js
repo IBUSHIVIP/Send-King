@@ -46,6 +46,9 @@ async function main() {
       currentVersion: process.env.SK_VERSION,
       platform,
       arch: process.arch,
+      // Android 支持应用内下载 APK 并调起系统安装程序；iOS 仍未签名分发包，只能打开发布页
+      apk: platform === 'android',
+      updateDir: path.join(dataDir, 'updates'),
       onChange: () => sk.push(),
     })
   );

@@ -3,6 +3,9 @@
   "appName": "Send King",
   "webDir": "mobile/www",
   "loggingBehavior": "none",
+  "server": {
+    "allowNavigation": ["127.0.0.1", "localhost"]
+  },
   "plugins": {
     "Nodejs": {
       "nodeDir": "nodejs",

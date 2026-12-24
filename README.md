@@ -6,7 +6,7 @@
 - 下载：<https://github.com/IBUSHIVIP/Send-King/releases>
 - 支持平台：**Windows · macOS · Linux · Android · iOS**
 - Windows 为**免安装单文件版**，双击即用，接收的文件默认保存到**桌面**
-- 应用内更新：设置 → 软件更新 → 「检查更新」（Windows 一键下载、自动替换并重启，无需安装 / 卸载）
+- 应用内更新：设置 → 软件更新 → 「检查更新」（Windows 一键下载、自动替换并重启；Android 应用内下载 APK 后调起系统安装程序覆盖安装，无需安装 / 卸载）
 
 ![四台设备在圈内](docs/screenshots/02-circle-4devices-light.png)
 
@@ -44,11 +44,11 @@
 | Windows 免安装版（portable） | 应用内更新：点「下载更新」→ 下载新的单文件 exe 并显示进度 → 「重启并更新」→ 退出后由脚本原地替换旧 exe 并自动重启；无需安装 / 卸载，设置与记录保留 |
 | Linux AppImage | 自动更新通道（`electron-updater`）：自动下载新 AppImage 并替换，无需卸载 |
 | macOS 未签名构建 | 自动更新通道需要 Apple 开发者签名，未签名构建会自动退回 GitHub Releases 通道：显示「发现新版本」→「前往下载」打开发布页 / 或直接打开对应 dmg 下载地址，下载后拖入「应用程序」覆盖即可，无需卸载 |
-| Android | 显示「发现新版本 vX.Y.Z」→「下载 APK」→ 浏览器下载完成后点开安装；签名证书固定一致，可直接覆盖安装旧版本（数据保留），无需卸载 |
+| Android | 应用内更新：点「下载更新」→ 应用内下载新版 APK 并显示进度 →「安装更新」→ 系统安装程序覆盖安装；首次需允许 Send King「安装未知应用」。签名证书固定一致，数据保留，无需卸载、全程不跳浏览器 |
 | iOS | 显示新版本并提供「前往下载」发布页；由于 IPA 未签名，请用原来的自签工具覆盖签名安装新版 |
 | 开发模式 / 尚未发布任何 Release | 检查后显示「已是最新版本」；网络异常时显示错误并可重试 |
 
-实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.cmd` 等待旧进程退出后原地替换（失败会自动回滚旧文件）再重启；其余桌面打包版由 `main.js` 注入 `electron-updater`（`autoDownload=false`，手动触发下载与 `quitAndInstall`）；移动端与未签名 macOS 构建使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。打包版启动 4 秒后还会静默检查一次，有新版本时提示「发现新版本，可在设置中更新」。
+实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.cmd` 等待旧进程退出后原地替换（失败会自动回滚旧文件）再重启；Android 版以 `mode: "apk"` 运行，下载 `send-king-update.apk` 到应用私有目录 `updates/`，再由 `MainActivity` 的 `SendKingAndroid.installApk()` 原生桥通过 `FileProvider` + 系统安装程序完成覆盖安装；其余桌面打包版由 `main.js` 注入 `electron-updater`（`autoDownload=false`，手动触发下载与 `quitAndInstall`）；iOS 与未签名 macOS 构建使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。打包版启动 4 秒后还会静默检查一次，有新版本时提示「发现新版本，可在设置中更新」。
 
 ## 发布新版本（打包只在 GitHub 上进行）
 
@@ -90,7 +90,7 @@ git push origin main --tags
 ```
 
 - **桌面端**：Electron 45，主进程只使用 Node 内置模块（`http` / `dgram` / `fs`），唯一的运行时依赖是 `electron-updater`。渲染层从 `http://127.0.0.1:<随机端口>/` 加载，通过 SSE `/api/events` 接收状态快照。
-- **移动端**：Capacitor 9 生成 `android/` 与 `ios/` 原生工程；`@capawesome/capacitor-nodejs` 在应用启动时拉起嵌入的 Node.js 24 运行时（nodejs-mobile），执行 `mobile/www/nodejs/index.js` → 启动同一个 `SendKingApp`（固定本地端口 `45871`，界面文件由该服务提供）。Capacitor 壳页面轮询 `http://127.0.0.1:45871/api/state` 就绪后跳转过去，之后与桌面端走完全相同的 HTTP API。
+- **移动端**：Capacitor 9 生成 `android/` 与 `ios/` 原生工程；`@capawesome/capacitor-nodejs` 在应用启动时拉起嵌入的 Node.js 24 运行时（nodejs-mobile），执行 `mobile/www/nodejs/index.js` → 启动同一个 `SendKingApp`（固定本地端口 `45871`，界面文件由该服务提供）。Capacitor 壳页面轮询 `http://127.0.0.1:45871/api/state` 就绪后跳转过去，之后与桌面端走完全相同的 HTTP API。`capacitor.config.json` 的 `server.allowNavigation` 显式放行 `127.0.0.1` 与 `localhost`，保证本地服务页面始终留在应用 WebView 内，不会被 Capacitor 当作外部链接丢给系统浏览器。
 - **移动端差异适配**（渲染层 `IS_MOBILE`）：
   - 选文件 / 选文件夹改用系统文件选择器（`<input type="file">` / `webkitdirectory`），文件以原始字节 `POST /api/draft/upload` 上传到应用数据目录的 `outbox/` 并进入草稿（保留相对路径）；核心代码 `TransferManager.addUploaded` 注册草稿项。
   - 隐藏桌面专属操作（打开保存目录、打开文件所在位置等），「保存位置」显示为应用内目录。
@@ -99,7 +99,7 @@ git push origin main --tags
   - `util.js` 识别并跳过 VPN / 虚拟网卡（Clash、Mihomo、sing-box、WireGuard、Tailscale、ZeroTier、TUN/TAP、Hyper-V / WSL、VMware / VirtualBox、Docker 等）以及 `198.18.0.0/15` 假 IP 段、`169.254/16`、回环地址；广播只发往物理网卡的定向广播地址，单播扫描也只扫物理网卡子网；仅当机器没有任何物理网卡时才回退使用虚拟网卡。
   - 每台设备的 `hello` 会附带自己的物理局域网 IPv4 列表（`ips`），接收方用 `choosePeerAddress` 优先选择与自己在同一物理子网的地址，避免经 VPN 虚拟网卡听到广播后拿到不可达的假 IP。
   - 节点间 API 调用（发现协调、发送请求、文件流）使用 `node:http` 直连指定 IP，不经过 `fetch` 或环境代理；Electron 侧额外设置 `--no-proxy-server` 并对默认 session 执行 `setProxy({ mode: 'direct' })`，保证开启系统代理 / TUN 时本地界面与传输链路不受影响。
-- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁权限及 `usesCleartextTraffic`。
+- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，并注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
 - **iOS 原生补丁**：`Info.plist` 增加 `NSLocalNetworkUsageDescription` 与 `NSAllowsLocalNetworking`（允许访问本地 HTTP 服务）。
 
 ## 界面
@@ -212,7 +212,7 @@ $env:SK_DATA_DIR="$env:TEMP\sk-demo-c"; $env:SK_NAME='办公 PC'; $env:SK_KIND='
 ├─ build/                   electron-builder 图标资源（icon.png / icon.ico）
 ├─ .github/workflows/release.yml   多端构建与发布流水线（Windows / macOS / Linux / Android / iOS）
 ├─ docs/screenshots/        16 张界面验收截图
-└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器 / 免安装更新 + VPN 网卡兼容 + 默认路径测试
+└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器 / 免安装更新 / Android 应用内更新 + VPN 网卡兼容 + 默认路径测试
 ```
 
 ## 测试与验收
@@ -236,7 +236,7 @@ Get-Content (Join-Path $env:TEMP 'sendking-capture.log') -Encoding UTF8 -Tail 25
 - **移动端未经真机验证**：Android / iOS 工程、原生补丁、CI 构建脚本已就绪，但打包只在 GitHub Actions 上进行；本机没有 Android SDK / Xcode，**没有在真机上跑过**。首次 tag 推送后的 Actions 运行结果与真机表现（尤其是局域网发现与权限弹窗）需要以实际构建为准，如构建报错请查看 Actions 日志。
 - **iOS 限制最多**：产物是未签名 IPA，需要自签工具安装；iOS 14+ 对 UDP 广播 / 组播需要 Multicast Networking 权限（需 Apple 审核），本项目改用「子网单播扫描」兜底发现，但仍受系统本地网络权限与 Wi-Fi 省电策略影响，两/多台 iOS 设备之间能否稳定互发现需实测；iOS 无法自动更新，只能用自签工具重装新版。
 - **macOS 自动更新**：未签名应用无法走 Squirrel 自动更新，已退回「检查到新版本 → 前往下载 dmg」，覆盖安装不丢数据。
-- **Android 存储**：接收的文件保存在应用私有目录（`应用内「Send King」文件夹`），暂不支持更改保存位置或在系统文件选择器中直接浏览；发送端可从系统文件选择器选取任意文件 / 文件夹上传。Android 覆盖安装更新需要允许浏览器 / 文件管理器「安装未知应用」。
+- **Android 存储**：接收的文件保存在应用私有目录（`应用内「Send King」文件夹`），暂不支持更改保存位置或在系统文件选择器中直接浏览；发送端可从系统文件选择器选取任意文件 / 文件夹上传。Android 应用内更新首次需要允许 Send King「安装未知应用」，按系统提示覆盖安装即可（数据保留）。
 - **移动端文件上传**：选中的文件会先复制到应用 `outbox/` 再发送（不保留原路径，保留文件名与文件夹相对路径）。
 - **网络**：依赖同一局域网；跨网段、AP 隔离、公司 Wi-Fi 客户端隔离下可能互相发现不到。首次运行 Windows 防火墙可能询问是否放行专用网络（若弹窗被误点拒绝，请在「Windows 防火墙 → 允许应用通过防火墙」中放行 Send King）。开启梯子（Clash / Mihomo / WireGuard / Tailscale 等）时软件会自动跳过虚拟网卡、优先物理局域网地址并直连传输；但如果代理开启了「全局 TUN + 劫持局域网 / 私有网段」之类的强力规则，仍需在代理规则中把局域网网段设为 `DIRECT`（或将本机局域网地址加入绕过列表）。
 - **传输安全**：局域网明文 HTTP，无 TLS 加密与断点续传（同一分享内单个文件失败会自动重试并续传剩余字节）；完整性由逐文件 SHA-256 校验保证。

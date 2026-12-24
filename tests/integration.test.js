@@ -390,3 +390,39 @@ test('免安装版应用内更新：下载到临时目录并进入 downloaded �
     await new Promise((r) => srv.close(r));
   }
 });
+
+test('Android 应用内更新：APK 下载到应用私有 updates 目录，安装交给原生桥', async () => {
+  const http = require('node:http');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { UpdateManager } = require('../src/main/updater');
+  const payload = Buffer.from('PK-fake-android-apk');
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': payload.length });
+    res.end(payload);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const updateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-apk-test-'));
+  try {
+    const port = srv.address().port;
+    const um = new UpdateManager({ currentVersion: '1.2.0', platform: 'android', arch: 'arm64', apk: true, updateDir });
+    assert.equal(um.getState().mode, 'apk');
+    um._patch({
+      status: 'available',
+      mode: 'apk',
+      latestVersion: '1.2.1',
+      assetName: 'Send-King-1.2.1-android.apk',
+      downloadUrl: `http://127.0.0.1:${port}/Send-King-1.2.1-android.apk`,
+      size: payload.length,
+    });
+    const st = await um.download();
+    assert.equal(st.status, 'downloaded');
+    assert.equal(st.percent, 100);
+    assert.equal(um._downloadedFile, path.join(updateDir, 'send-king-update.apk'));
+    assert.equal(fs.readFileSync(um._downloadedFile).length, payload.length);
+    assert.deepEqual(um.install(), { ok: false, needsNative: true });
+  } finally {
+    await new Promise((r) => srv.close(r));
+    fs.rmSync(updateDir, { recursive: true, force: true });
+  }
+});
