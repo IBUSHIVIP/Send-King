@@ -662,3 +662,91 @@ test('v1.2.7 Windows 任务栏图标：内置窗口图标与图标源同步，Ap
   assert.match(mainSrc, /com\.sendking\.app\./);
   assert.match(mainSrc, /app\.setAppUserModelId\(windowsAppUserModelId\(\)\)/);
 });
+
+test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确认弹窗与新手引导', () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src', 'renderer', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+
+  // 顶部菜单：三个主导航项 + 滑动指示块 + 本机名称；不再有侧栏/底部 tabbar
+  assert.match(html, /<header class="topbar" id="topbar">/);
+  assert.equal((html.match(/class="nav-item"/g) || []).length, 3);
+  assert.match(html, /id="nav-indicator"/);
+  assert.match(html, /id="self-name"/);
+  assert.doesNotMatch(html, /class="sidebar|class="tabbar|id="sidebar-self-name"/);
+  assert.doesNotMatch(js, /sidebar-self-name|bubble-ring|clearArmed/);
+
+  // 圆角矩形：设备卡片以圆角矩形呈现，不使用圆形进度环；文字层级不低于 11px
+  assert.match(css, /--radius-lg:\s*20px/);
+  assert.match(css, /\.bubble\s*\{[\s\S]*?border-radius:\s*22px/);
+  assert.doesNotMatch(css, /--bubble\s*:/);
+  assert.match(css, /--text-caption-2:\s*0\.6875rem/);
+
+  // 一传多 / 指定设备：两个左右切换的 tag 标签与滑动拇指
+  assert.match(js, /class="mode-tabs"[^>]*role="tablist"/);
+  assert.match(js, /class="mode-thumb"/);
+  assert.match(js, /data-targets-value="all"[^>]*>一传多</);
+  assert.match(js, /data-targets-value="pick"[^>]*>指定设备</);
+  assert.match(css, /\.mode-tabs\[data-mode="pick"\]\s+\.mode-thumb\s*\{\s*transform:\s*translateX\(100%\)/);
+
+  // 二次确认统一弹窗：清空、放弃、取消发送/接收、移除信任设备、安装更新
+  assert.match(html, /id="confirm-scrim"/);
+  assert.match(js, /function confirmAction\(opts = \{\}\)/);
+  for (const title of ['清空传输记录？', '放弃发送？', '退出排队？', '取消本次发送？', '停止接收？', '移除信任设备？', '重启并更新？', '安装更新？']) {
+    assert.ok(js.includes(`title: '${title}'`), `missing confirm dialog: ${title}`);
+  }
+  assert.match(js, /async function onDocumentClick\(e\)/);
+  assert.match(js, /resolveConfirm\(true\)/);
+  assert.doesNotMatch(js, /confirm\(/);
+
+  // 新手引导：4 步、首次自动展示、可跳过/重看
+  assert.match(html, /id="onboard-scrim"/);
+  assert.match(js, /const ONBOARDING_STEPS = \[/);
+  assert.equal((js.match(/kicker: '0[1-4] · /g) || []).length, 4);
+  assert.match(js, /ONBOARD_KEY = 'sk\.onboarding\.v1'/);
+  assert.match(js, /function maybeAutoOnboarding\(\)/);
+  assert.match(js, /data-action="show-onboarding"/);
+  assert.match(js, /trapFocus\(\$\('#onboard-sheet'\), e\)/);
+
+  // 正圆轨道：宽高同为 ringSize，半径由卡片尺寸令牌计算
+  assert.match(js, /const ringSize = Math\.round\(2 \* radius\)/);
+  assert.match(css, /\.stage::after\s*\{[\s\S]*?width:\s*var\(--ring\);\s*height:\s*var\(--ring\);\s*transform:\s*translate\(-50%, -50%\);\s*border-radius:\s*50%/);
+
+  // 新手引导 SVG 不得使用 CSS 渐变作为 fill（SVG fill 不支持渐变字符串，会渲染成黑色）
+  assert.doesNotMatch(css, /\.ob-node[^{]*\{[^}]*fill:\s*var\(--node-/);
+});
+
+test('v1.2.8 截图验收：18 张截图与 README 更新齐全', () => {
+  const root = path.join(__dirname, '..');
+  const shots = [
+    '00-onboarding-light.png',
+    '01-empty-circle-light.png',
+    '02-circle-4devices-light.png',
+    '04-preparing-light.png',
+    '05-queued-light.png',
+    '06-preparing-pick-light.png',
+    '07-waiting-light.png',
+    '08-incoming-light.png',
+    '09-transferring-light.png',
+    '10-receiving-light.png',
+    '11-history-light.png',
+    '12-settings-light.png',
+    '13-circle-dark.png',
+    '14-preparing-dark.png',
+    '15-incoming-dark.png',
+    '16-narrow-circle.png',
+    '17-narrow-incoming.png',
+    '18-confirm-dialog-light.png',
+  ];
+  for (const name of shots) {
+    const p = path.join(root, 'docs', 'screenshots', name);
+    assert.ok(fs.existsSync(p), `missing screenshot ${name}`);
+    assert.ok(fs.statSync(p).size > 15000, `screenshot too small ${name}`);
+  }
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  assert.ok(readme.includes('18 张'), 'README should mention 18 screenshots');
+  assert.ok(readme.includes('一传多'), 'README should describe 一传多 / 指定设备');
+  assert.ok(readme.includes('新手引导'), 'README should describe onboarding');
+  assert.ok(!readme.includes('每页最多 8 台'), 'README should reflect 6 per page');
+});

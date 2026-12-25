@@ -175,6 +175,12 @@ async function launch(key, name, kind, width, height) {
   await a.start();
   apps[key] = a;
   wins[key] = await createWindow(a.port, width, height);
+  if (key !== 'A') {
+    // 辅助设备：出现引导后跳过，避免遮挡后续截图
+    await waitDom(wins[key], () => !!document.querySelector('#onboard-scrim:not([hidden])'), 12000, `${key} onboarding`);
+    await clickIn(wins[key], '#onboard-scrim [data-action="onboard-skip"]');
+    await waitDom(wins[key], () => !!document.querySelector('#onboard-scrim[hidden]'), 5000, `${key} onboarding closed`);
+  }
   return a;
 }
 
@@ -191,8 +197,17 @@ async function main() {
   await launch('A', 'MateBook', 'laptop');
   await waitDom(wins.A, () => {
     const el = document.querySelector('#stage-status');
-    return !!(el && el.textContent.includes('圈内'));
+    return !!(el && el.textContent.includes('同频'));
   });
+  // 首次启动的新手引导（默认第一步）
+  await waitDom(wins.A, () => {
+    const scrim = document.querySelector('#onboard-scrim');
+    const title = document.querySelector('#onboard-title');
+    return !!(scrim && !scrim.hidden && title && title.textContent);
+  }, 12000, 'A onboarding visible');
+  await shot(wins.A, '00-onboarding-light.png', 900);
+  await clickIn(wins.A, '#onboard-scrim [data-action="onboard-skip"]');
+  await waitDom(wins.A, () => !!document.querySelector('#onboard-scrim[hidden]'));
   await waitDom(wins.A, () => !!document.querySelector('#stage-empty .stage-empty-title'));
   await shot(wins.A, '01-empty-circle-light.png', 900);
 
@@ -225,7 +240,7 @@ console.log('A 取得发送权并添加文件…');
   console.log('A 切换到「指定设备」…');
   const cId = st('C').self.id;
   await post(apps.A.port, '/api/draft/targets', { targets: [cId] });
-  await waitDom(wins.A, () => !!document.querySelector('.bubble-slot.is-selectable.is-selected'));
+  await waitDom(wins.A, () => !!document.querySelector('.mode-tabs[data-mode="pick"]') && !!document.querySelector('.bubble-slot.is-selectable.is-selected'));
   await shot(wins.A, '06-preparing-pick-light.png', 800);
   await post(apps.A.port, '/api/draft/targets', { targets: 'all' });
   await sleep(400);
@@ -276,12 +291,21 @@ console.log('A 取得发送权并添加文件…');
     return !a.sending && a.history.some((h) => h.direction === 'sent' && h.status === 'done');
   }, 40000, 120, 'A send finished');
   console.log('  发送完成：', st('A').history[0] && st('A').history[0].detail);
-  await sleep(500);
+  await sleep(3400); // 等发送完成的 toast 与气泡高亮自然消退，截图保持干净
 
   console.log('传输记录 / 设置…');
   await clickIn(wins.A, '.nav-item[data-view="history"]');
   await waitDom(wins.A, () => !!document.querySelector('#history-root .hist-row'));
   await shot(wins.A, '11-history-light.png', 700);
+  // 二次确认弹窗（清空记录）
+  await clickIn(wins.A, '#btn-clear-history');
+  await waitDom(wins.A, () => {
+    const scrim = document.querySelector('#confirm-scrim');
+    return !!(scrim && !scrim.hidden && document.querySelector('#confirm-title').textContent);
+  });
+  await shot(wins.A, '18-confirm-dialog-light.png', 450);
+  await clickIn(wins.A, '#confirm-cancel');
+  await waitDom(wins.A, () => !!document.querySelector('#confirm-scrim[hidden]'));
   await clickIn(wins.A, '.nav-item[data-view="settings"]');
   await waitDom(wins.A, () => !!document.querySelector('#settings-root #set-name'));
   await shot(wins.A, '12-settings-light.png', 600);
@@ -331,7 +355,7 @@ console.log('A 取得发送权并添加文件…');
     }
   }
   wins.A.setSize(430, 860);
-  await waitDom(wins.A, () => window.innerWidth <= 440 && !!document.querySelector('.tabbar'));
+  await waitDom(wins.A, () => window.innerWidth <= 440 && !!document.querySelector('#top-nav') && document.querySelector('#nav-indicator').offsetWidth > 0);
   await shot(wins.A, '16-narrow-circle.png', 1100);
 
   wins.B.setSize(400, 860);

@@ -71,6 +71,10 @@
     sent: svg('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>'),
     received: svg('<path d="M17 7L7 17"/><path d="M7 11v6h6"/>'),
     circle: svg('<circle cx="12" cy="12" r="9"/>'),
+    alert: svg('<path d="M12 3.5l9.2 16a1.5 1.5 0 0 1-1.3 2.2H4.1A1.5 1.5 0 0 1 2.8 19.5z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="17.5" r="1" fill="currentColor" stroke="none"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/>'),
+    restart: svg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),
+    trash: svg('<path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12a2 2 0 0 0 2 1.8h5a2 2 0 0 0 2-1.8l1-12"/><path d="M10 11v5.5M14 11v5.5"/>'),
   };
 
   const KIND_ICON = {
@@ -82,11 +86,144 @@
   };
   const kindIcon = (kind) => KIND_ICON[kind] || KIND_ICON.laptop;
 
+  // ------------------------------------------------------------ 新手引导内容
+  const ONBOARDING_STEPS = [
+    {
+      kicker: '01 · 入圈',
+      title: '打开，就在同一个圈',
+      text: '同一片 Wi-Fi 下，所有打开 Send King 的设备会自动出现在同一个 Send-圈里。没有主机，也不用配对。',
+      art: `<svg class="ob-svg" viewBox="0 0 420 204" role="presentation">
+        <circle class="ob-line" cx="210" cy="110" r="84"/>
+        <circle class="ob-dash" cx="210" cy="110" r="56" opacity=".55"/>
+        <rect class="ob-node-self" x="164" y="85" width="92" height="50" rx="14"/>
+        <rect class="ob-card-accent" x="173" y="96" width="26" height="26" rx="8"/>
+        <rect class="ob-stroke-thin-w" x="180" y="102" width="12" height="8" rx="1.5"/>
+        <path class="ob-stroke-thin-w" d="M177 115h18"/>
+        <text x="206" y="105" class="ob-small">本机</text>
+        <text x="206" y="118" class="ob-small-2">MateBook</text>
+        <rect class="ob-card" x="168" y="10" width="84" height="42" rx="12"/>
+        <rect class="ob-card-soft" x="175" y="19" width="24" height="24" rx="8"/>
+        <rect class="ob-stroke-thin" x="183" y="24" width="8" height="14" rx="2"/>
+        <text x="205" y="29" class="ob-small">小米 15</text>
+        <circle cx="207" cy="39" r="2.5" class="ob-green-fill"/>
+        <text x="213" y="42" class="ob-small-2">在线</text>
+        <rect class="ob-card" x="22" y="134" width="86" height="42" rx="12"/>
+        <rect class="ob-card-soft" x="29" y="143" width="24" height="24" rx="8"/>
+        <rect class="ob-stroke-thin" x="36" y="148" width="10" height="14" rx="2.5"/>
+        <text x="59" y="153" class="ob-small">vivo X80</text>
+        <circle cx="61" cy="163" r="2.5" class="ob-green-fill"/>
+        <text x="67" y="166" class="ob-small-2">在线</text>
+        <rect class="ob-card" x="312" y="134" width="86" height="42" rx="12"/>
+        <rect class="ob-card-soft" x="319" y="143" width="24" height="24" rx="8"/>
+        <rect class="ob-stroke-thin" x="325" y="148" width="12" height="9" rx="1.5"/>
+        <path class="ob-stroke-thin" d="M322 160h18"/>
+        <text x="349" y="153" class="ob-small">办公 PC</text>
+        <circle cx="351" cy="163" r="2.5" class="ob-green-fill"/>
+        <text x="357" y="166" class="ob-small-2">在线</text>
+        <circle class="ob-dot-soft" cx="52" cy="44" r="5"/>
+        <circle class="ob-dot-soft" cx="370" cy="52" r="4"/>
+        <circle class="ob-dot" cx="316" cy="88" r="3"/>
+      </svg>`,
+    },
+    {
+      kicker: '02 · 发送',
+      title: '一传多，或只发给指定设备',
+      text: '点「发送文件」后，在「一传多」和「指定设备」两个标签间左右切换：一个都不落下，或只发给选中的几台。',
+      art: `<svg class="ob-svg" viewBox="0 0 420 204" role="presentation">
+        <rect class="ob-card-soft" x="70" y="12" width="280" height="36" rx="12"/>
+        <rect class="ob-card" x="74" y="16" width="135" height="28" rx="9"/>
+        <text x="141" y="34" text-anchor="middle" class="ob-small ob-accent-text">一传多</text>
+        <text x="279" y="34" text-anchor="middle" class="ob-small-2">指定设备</text>
+        <rect class="ob-card" x="28" y="78" width="128" height="74" rx="16"/>
+        <rect class="ob-card-soft" x="40" y="92" width="34" height="34" rx="10"/>
+        <path class="ob-stroke-thin" d="M51 101h12l5 5v12H51z"/>
+        <text x="82" y="106" class="ob-small">项目方案.pdf</text>
+        <text x="82" y="122" class="ob-small-2">2.4 MB</text>
+        <path class="ob-line" d="M158 115h44" stroke-dasharray="4 5"/>
+        <circle class="ob-dot" cx="180" cy="115" r="3"/>
+        <rect class="ob-card" x="212" y="58" width="168" height="36" rx="11"/>
+        <rect class="ob-card-soft" x="220" y="65" width="22" height="22" rx="7"/>
+        <rect class="ob-stroke-thin" x="227" y="69" width="8" height="13" rx="2"/>
+        <text x="249" y="75" class="ob-small">小米 15</text>
+        <circle cx="250" cy="84" r="2.5" class="ob-green-fill"/>
+        <text x="256" y="87" class="ob-small-2">在线</text>
+        <rect class="ob-card" x="212" y="99" width="168" height="36" rx="11"/>
+        <rect class="ob-card-soft" x="220" y="106" width="22" height="22" rx="7"/>
+        <rect class="ob-stroke-thin" x="225" y="110" width="12" height="9" rx="1.5"/>
+        <text x="249" y="116" class="ob-small">办公 PC</text>
+        <circle cx="250" cy="125" r="2.5" class="ob-green-fill"/>
+        <text x="256" y="128" class="ob-small-2">在线</text>
+        <rect class="ob-card" x="212" y="140" width="168" height="36" rx="11"/>
+        <rect class="ob-card-soft" x="220" y="147" width="22" height="22" rx="7"/>
+        <rect class="ob-stroke-thin" x="227" y="151" width="8" height="13" rx="2"/>
+        <text x="249" y="157" class="ob-small">vivo X80</text>
+        <circle cx="250" cy="166" r="2.5" class="ob-green-fill"/>
+        <text x="256" y="169" class="ob-small-2">在线</text>
+      </svg>`,
+    },
+    {
+      kicker: '03 · 接收',
+      title: '每一份分享，都由你决定',
+      text: '对方发布后，你会收到一张接收确认弹窗：勾选想要的文件再接收，或直接拒绝。信任的设备可以自动接收。',
+      art: `<svg class="ob-svg" viewBox="0 0 420 204" role="presentation">
+        <rect class="ob-card" x="66" y="8" width="288" height="192" rx="20"/>
+        <rect class="ob-card-soft" x="82" y="24" width="36" height="36" rx="11"/>
+        <path class="ob-stroke" d="M92 36l8 9 8-9M91 48v6h18v-6"/>
+        <text x="128" y="42" class="ob-small">小米 15 想与你分享 3 个文件</text>
+        <rect class="ob-card-soft" x="182" y="50" width="42" height="16" rx="5"/>
+        <text x="203" y="62" text-anchor="middle" class="ob-small-2">30 秒</text>
+        <rect class="ob-card-soft" x="82" y="74" width="256" height="44" rx="12"/>
+        <rect class="ob-card-accent" x="92" y="85" width="22" height="22" rx="7"/>
+        <path class="ob-stroke-thin-w" d="M97 96l4 4 7-8"/>
+        <text x="122" y="100" class="ob-small">项目方案.pdf</text>
+        <text x="122" y="112" class="ob-small-2">2.4 MB</text>
+        <rect class="ob-card-soft" x="82" y="122" width="256" height="44" rx="12"/>
+        <rect class="ob-checkbox" x="92" y="133" width="22" height="22" rx="7"/>
+        <text x="122" y="148" class="ob-small">预算表.xlsx</text>
+        <text x="122" y="160" class="ob-small-2">356 KB</text>
+        <rect class="ob-card-accent" x="252" y="170" width="86" height="20" rx="7"/>
+        <text x="295" y="184" text-anchor="middle" class="ob-small ob-white">接收所选</text>
+        <rect class="ob-card-soft" x="84" y="170" width="64" height="20" rx="7"/>
+        <text x="116" y="184" text-anchor="middle" class="ob-small-2">拒绝</text>
+      </svg>`,
+    },
+    {
+      kicker: '04 · 秩序',
+      title: '一次只有一台在发送',
+      text: '发送权像一枚接力棒：一台在发送，其他设备自动排队。重要操作都会先弹窗确认，传输记录随时可以回看。',
+      art: `<svg class="ob-svg" viewBox="0 0 420 204" role="presentation">
+        <rect class="ob-node-self" x="28" y="72" width="132" height="64" rx="16"/>
+        <rect class="ob-card-accent" x="40" y="86" width="34" height="34" rx="10"/>
+        <path class="ob-stroke-thin-w" d="M50 108l6-10 6 10M52 104h8"/>
+        <text x="84" y="98" class="ob-small">MateBook</text>
+        <text x="84" y="113" class="ob-small-2">发送中 64%</text>
+        <rect class="ob-progress-track" x="42" y="124" width="104" height="5" rx="2.5"/>
+        <rect class="ob-progress-fill" x="42" y="124" width="66" height="5" rx="2.5"/>
+        <path class="ob-stroke-2" d="M168 104h22M183 97l7 7-7 7" stroke-dasharray="0"/>
+        <rect class="ob-card" x="198" y="72" width="96" height="64" rx="16"/>
+        <rect class="ob-card-soft" x="208" y="86" width="28" height="28" rx="9"/>
+        <rect class="ob-stroke-thin" x="216" y="92" width="12" height="16" rx="3"/>
+        <text x="242" y="98" class="ob-small">小米 15</text>
+        <rect class="ob-card-gold" x="208" y="120" width="62" height="6" rx="3"/>
+        <text x="242" y="113" class="ob-small-2">排队第 1 位</text>
+        <path class="ob-line" d="M302 104h8" stroke-dasharray="3 5"/>
+        <rect class="ob-card" x="316" y="72" width="84" height="64" rx="16"/>
+        <rect class="ob-card-soft" x="326" y="86" width="28" height="28" rx="9"/>
+        <rect class="ob-stroke-thin" x="331" y="92" width="18" height="12" rx="2"/>
+        <text x="358" y="98" class="ob-small">办公 PC</text>
+        <text x="326" y="127" class="ob-small-2">等着接力</text>
+      </svg>`,
+    },
+  ];
+  const ONBOARD_KEY = 'sk.onboarding.v1';
+
   // -------------------------------------------------------------------- state
   const IS_ELECTRON = !!(window.sendking && window.sendking.isElectron);
   // 移动端：Capacitor WebView 中运行的同一套界面（后端是内嵌的 Node 运行时）
   const IS_MOBILE = !IS_ELECTRON && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   document.body.classList.toggle('is-electron', IS_ELECTRON);
+  document.body.classList.toggle('is-win', IS_ELECTRON && window.sendking.platform === 'win32');
+  document.body.classList.toggle('is-darwin', IS_ELECTRON && window.sendking.platform === 'darwin');
   document.body.classList.toggle('is-mobile', IS_MOBILE);
 
   const APK_BRIDGE = IS_MOBILE && /Android/i.test(navigator.userAgent || '') ? window.SendKingAndroid : null;
@@ -184,13 +321,15 @@
   let lastNoticeId = 0;
   let listSelectMode = 'all'; // UI mirror for "指定设备"
   let incomingSel = { id: null, checked: new Set(), trust: false };
-  let clearArmed = false;
-  let clearTimer = null;
   let toastTimer = null;
   let localEpoch = 0;
   const sigs = {};
   const bubbleEls = new Map();
   let ghostEls = [];
+  let confirmState = null; // { resolve, opts, lastFocus }
+  let onboardOpen = false;
+  let onboardStep = 0;
+  let onboardDir = 1;
 
   const me = () => state.self.id;
 
@@ -294,7 +433,8 @@
   // ------------------------------------------------------------------- render
   function render() {
     if (!state) return;
-    $('#sidebar-self-name').textContent = state.self.name;
+    const selfNameEl = $('#self-name');
+    if (selfNameEl) selfNameEl.textContent = state.self.name;
     renderHeader();
     renderCircle();
     renderDock();
@@ -303,22 +443,19 @@
     renderHistory();
     renderSettings();
     renderClearButton();
+    maybeAutoOnboarding();
   }
 
   function renderHeader() {
     const n = state.peers.length + 1;
     const sub = $('#circle-sub');
-    const narrow = window.innerWidth < 720;
-    sub.textContent =
-      state.peers.length === 0 ? '打开即入圈 · 等待其他设备' : narrow ? `圈内 ${n} 台设备` : `圈内 ${n} 台设备 · 自动发现`;
+    sub.textContent = state.peers.length === 0 ? '同一片网络，同一个圈' : `同频 ${n} 台 · 自动成圈`;
   }
 
   // -------------------------------------------------------------- circle view
   function getPageSize() {
-    const w = window.innerWidth;
-    if (w < 640) return 6;
-    if (w < 900) return 6;
-    return 8;
+    // 每页最多 6 台同圈设备：保证卡片沿正圆轨道不重叠；超窄屏降为 5 台
+    return window.innerWidth < 380 ? 5 : 6;
   }
 
   function statusIcon(cls) {
@@ -425,21 +562,20 @@
     slot.setAttribute('role', 'listitem');
     slot.innerHTML = `
       <div class="bubble${isSelf ? ' bubble--self' : ''}">
-        <svg class="bubble-ring" viewBox="0 0 100 100" aria-hidden="true">
-          <circle class="track" cx="50" cy="50" r="46"></circle>
-          <circle class="ind" cx="50" cy="50" r="46"></circle>
-        </svg>
-        ${isSelf ? '<span class="bubble-self-tag">我</span>' : ''}
+        ${isSelf ? '<span class="bubble-self-tag">本机</span>' : ''}
         <span class="bubble-icon" aria-hidden="true">${kindIcon(device.kind)}</span>
-        <span class="bubble-name"></span>
-        <span class="bubble-status"><span class="bubble-status-dot" aria-hidden="true"></span><span class="bubble-status-text"></span></span>
+        <span class="bubble-main">
+          <span class="bubble-name"></span>
+          <span class="bubble-status"><span class="bubble-status-dot" aria-hidden="true"></span><span class="bubble-status-text"></span></span>
+        </span>
+        <span class="bubble-progress" aria-hidden="true"><i></i></span>
         <span class="bubble-badge" hidden></span>
         <span class="bubble-check" aria-hidden="true" hidden>${ICON.check}</span>
       </div>`;
     const refs = {
       slot,
       bubble: $('.bubble', slot),
-      ring: $('.bubble-ring', slot),
+      progressBar: $('.bubble-progress > i', slot),
       name: $('.bubble-name', slot),
       statusText: $('.bubble-status-text', slot),
       badge: $('.bubble-badge', slot),
@@ -471,10 +607,10 @@
       else tokenText = `${t.holderName} 正在发送`;
     }
     const statusEl = $('#stage-status');
-    const statusText = `圈内 ${peers.length + 1} 台 · ${tokenText}`;
+    const statusText = `同频 ${peers.length + 1} 台 · ${tokenText}`;
     if (statusEl.dataset.text !== statusText) {
       statusEl.dataset.text = statusText;
-      statusEl.innerHTML = `${ICON.wifi}<span>圈内 ${peers.length + 1} 台 · ${esc(tokenText)}</span>`;
+      statusEl.innerHTML = `${ICON.wifi}<span>同频 ${peers.length + 1} 台 · ${esc(tokenText)}</span>`;
     }
 
     // --- prepare slots (self + peers on this page)
@@ -507,7 +643,7 @@
       refs.slot.title = isSelf ? `${device.name}（本机）` : device.name;
       refs.statusText.textContent = info.status;
       refs.check.hidden = !selected;
-      refs.ring.style.setProperty('--p', String(Math.max(0, Math.min(100, info.p || 0))));
+      refs.progressBar.style.setProperty('--p', String(Math.max(0, Math.min(100, info.p || 0)) / 100));
       if (info.badge) {
         refs.badge.hidden = false;
         refs.badge.textContent = String(info.badge);
@@ -558,7 +694,7 @@
       if (localNetworkBlocked()) {
         emptyEl.innerHTML = `<p class="stage-empty-title">允许 Send King 访问本地网络</p><p class="stage-empty-sub">Android 17 起需要先授权「本地网络」，才能发现同一 Wi-Fi 下的其他设备。允许后它们会自动出现在 Send-圈里。</p><button class="btn btn--prominent btn--sm stage-empty-btn" type="button" data-action="grant-local-network">允许访问本地网络</button>`;
       } else {
-        emptyEl.innerHTML = `<p class="stage-empty-title">圈里只有你</p><p class="stage-empty-sub">让其他设备连上同一局域网并打开 Send King，就会自动出现在 Send-圈里。</p>`;
+        emptyEl.innerHTML = `<p class="stage-empty-title">静候同频</p><p class="stage-empty-sub">同一片网络里，打开 Send King 的设备，会循着信号出现在这里。</p>`;
       }
     }
 
@@ -591,7 +727,9 @@
     const h = stage.clientHeight;
     if (!w || !h) return;
     stage.classList.toggle('is-compact', h < 430);
-    const bubble = parseFloat(getComputedStyle(stage).getPropertyValue('--bubble')) || 112;
+    const cs = getComputedStyle(stage);
+    const nodeW = parseFloat(cs.getPropertyValue('--node-w')) || 132;
+    const nodeH = parseFloat(cs.getPropertyValue('--node-h')) || 88;
     const peers = state.peers;
     const pageSize = getPageSize();
     const totalPages = Math.max(1, Math.ceil(peers.length / pageSize));
@@ -599,19 +737,17 @@
     const pagePeers = peers.slice(page * pageSize, page * pageSize + pageSize);
     const empty = pagePeers.length === 0;
 
-    // 正圆轨道「Send-圈」：横纵共用同一个半径，气泡沿完整圆周均匀分布。
-    // 半径取「水平可用空间」与「垂直可用空间（扣除顶部状态条、底部分页/空圈提示）」的较小值，
-    // 顶部与底部留白不同时通过圆心下移来平衡，保证圆不会被压扁成椭圆。
-    const ghostHalf = bubble * 0.25;
-    const half = empty ? ghostHalf : bubble / 2;
-    const topLimit = 62;
-    const bottomReserve = empty ? (localNetworkBlocked() ? 156 : 82) : totalPages > 1 ? 72 : 12;
+    // 正圆轨道「Send-圈」：宽高恒等（直径 = 2 × R），设备卡片中心落在圆周上。
+    // R 取水平与垂直可用空间的较小值，避免轨道被压扁成椭圆；顶部让出状态条，底部让出分页/空圈文案。
+    const halfW = empty ? (nodeW * 0.54) / 2 : nodeW / 2;
+    const halfH = empty ? (nodeH * 0.64) / 2 : nodeH / 2;
+    const topLimit = 56;
+    const bottomReserve = empty ? (localNetworkBlocked() ? 156 : 92) : totalPages > 1 ? 56 : 10;
     const cy = topLimit + (h - topLimit - bottomReserve) / 2;
-    const availX = w / 2 - 12 - half;
-    const availY = (h - topLimit - bottomReserve) / 2 - half;
-    const radius = Math.max(28, Math.min(availX, availY));
-    const ringPad = half + 10;
-    const ringSize = Math.round(2 * (radius + ringPad));
+    const availX = w / 2 - 14 - halfW;
+    const availY = (h - topLimit - bottomReserve) / 2 - halfH;
+    const radius = Math.max(24, Math.min(availX, availY));
+    const ringSize = Math.round(2 * radius);
     stage.style.setProperty('--ring', `${ringSize}px`);
     stage.style.setProperty('--ring-cy', `${cy.toFixed(1)}px`);
 
@@ -642,6 +778,72 @@
   }
 
   // --------------------------------------------------------------------- dock
+  const REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function animatePanel(root) {
+    const card = root && root.firstElementChild;
+    if (!card || REDUCED_MOTION) return;
+    card.classList.add('panel-enter');
+    card.addEventListener('animationend', () => card.classList.remove('panel-enter'), { once: true });
+  }
+
+  function setDockHTML(html, kind) {
+    const root = $('#dock');
+    root.innerHTML = html;
+    if (sigs.dockKind !== kind) {
+      sigs.dockKind = kind;
+      animatePanel(root);
+    }
+  }
+
+  function prepareTargetsPanelHTML(d) {
+    const pick = Array.isArray(d.targets);
+    const sel = pick ? d.targets : [];
+    const hint = pick
+      ? '只发给下方选中的设备，可以同时选多台；没选中的不会被邀请。'
+      : '同时发给圈内所有其他设备，各自决定是否接收。';
+    const chips = pick
+      ? `<div class="device-chips" role="group" aria-label="选择接收设备">${
+          state.peers
+            .map(
+              (p) =>
+                `<button class="select-chip" type="button" data-select-device="${esc(p.id)}" aria-pressed="${sel.includes(p.id)}">${kindIcon(p.kind)}<span>${esc(p.name)}</span></button>`
+            )
+            .join('') || '<span class="t-footnote t-secondary">圈内还没有其他设备</span>'
+        }</div>`
+      : '';
+    return `<p class="mode-hint">${hint}</p>${chips}`;
+  }
+
+  function syncPrepare(d) {
+    const pick = Array.isArray(d.targets);
+    const sel = pick ? d.targets : [];
+    const tabs = $('.mode-tabs');
+    if (tabs) tabs.dataset.mode = pick ? 'pick' : 'all';
+    const tabAll = $('#mode-tab-all');
+    const tabPick = $('#mode-tab-pick');
+    if (tabAll) tabAll.setAttribute('aria-selected', String(!pick));
+    if (tabPick) tabPick.setAttribute('aria-selected', String(pick));
+    const panel = $('#target-panel');
+    if (panel) {
+      const activeDev = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.selectDevice : null;
+      panel.innerHTML = prepareTargetsPanelHTML(d);
+      panel.setAttribute('aria-labelledby', pick ? 'mode-tab-pick' : 'mode-tab-all');
+      if (activeDev) {
+        const chip = [...panel.querySelectorAll('[data-select-device]')].find((el) => el.dataset.selectDevice === activeDev);
+        if (chip) chip.focus({ preventScroll: true });
+      }
+    }
+    const totalTargets = pick ? sel.length : state.peers.length;
+    const canPublish = d.files.length > 0 && totalTargets > 0 && state.peers.length > 0;
+    const pub = $('#btn-publish');
+    if (pub) pub.disabled = !canPublish;
+    const meta = $('#dock-foot-meta');
+    if (meta) {
+      meta.textContent = `${d.files.length ? `共 ${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}`;
+    }
+  }
+
   function renderDock() {
     const t = state.token;
     const myId = me();
@@ -659,7 +861,7 @@
       });
       if (sigs.dock !== structural) {
         sigs.dock = structural;
-        $('#dock').innerHTML = sendingPanelHTML(s);
+        setDockHTML(sendingPanelHTML(s), 'sending');
       }
       updateSendingLive(s);
       return;
@@ -672,16 +874,21 @@
       const sel = pick ? d.targets : [];
       const totalTargets = pick ? sel.length : state.peers.length;
       const canPublish = d.files.length > 0 && totalTargets > 0 && state.peers.length > 0;
-      const sig = JSON.stringify({
+      const baseSig = JSON.stringify({
         n: localEpoch,
-        exp: t.expiresAt,
         files: d.files.map((f) => [f.id, f.name, f.size, f.relPath]),
-        targets: d.targets,
-        peers: state.peers.map((p) => [p.id, p.name]),
-        e: sel.join(','),
+        peers: state.peers.map((p) => [p.id, p.name, p.kind]),
       });
+      const sig = JSON.stringify({ baseSig, targets: d.targets, e: sel.join(',') });
       if (sigs.dock === sig) return;
+      const sameBase = sigs.dockKind === 'prepare' && sigs.dockBase === baseSig && $('#mode-tab-all');
       sigs.dock = sig;
+      sigs.dockBase = baseSig;
+      if (sameBase) {
+        // 只更新标签、设备选择与按钮状态，面板不重绘，滑动指示块保持连续动画
+        syncPrepare(d);
+        return;
+      }
       const fileItems = d.files
         .map(
           (f) => `<li class="draft-chip">
@@ -692,13 +899,8 @@
         )
         .join('');
 
-      const chips = state.peers
-        .map(
-          (p) => `<button class="select-chip" type="button" data-select-device="${esc(p.id)}" aria-pressed="${sel.includes(p.id)}">${kindIcon(p.kind)}<span>${esc(p.name)}</span></button>`
-        )
-        .join('');
-
-      $('#dock').innerHTML = `
+      setDockHTML(
+        `
         <div class="dock-card">
           <div class="dock-head">
             <div class="dock-head-main">
@@ -719,20 +921,20 @@
               <button class="btn btn--tinted btn--sm" type="button" data-action="pick-files">${ICON.plus}<span>添加文件</span></button>
               <button class="btn btn--tinted btn--sm" type="button" data-action="pick-folder">${ICON.folder}<span>添加文件夹</span></button>
             </div>
-            <div class="target-row">
-              <span class="target-label" id="target-label">发给</span>
-              <div class="segmented" role="group" aria-labelledby="target-label">
-                <button type="button" data-targets-value="all" aria-pressed="${!pick}">圈内所有人</button>
-                <button type="button" data-targets-value="pick" aria-pressed="${pick}">指定设备</button>
-              </div>
-              ${pick ? `<div class="device-chips" role="group" aria-label="选择接收设备">${chips || '<span class="t-footnote t-secondary">圈内还没有其他设备</span>'}</div>` : ''}
+            <div class="mode-tabs" role="tablist" aria-label="发送方式" data-mode="${pick ? 'pick' : 'all'}">
+              <span class="mode-thumb" aria-hidden="true"></span>
+              <button class="mode-tab" type="button" role="tab" id="mode-tab-all" aria-selected="${!pick}" aria-controls="target-panel" data-targets-value="all">一传多</button>
+              <button class="mode-tab" type="button" role="tab" id="mode-tab-pick" aria-selected="${pick}" aria-controls="target-panel" data-targets-value="pick">指定设备</button>
             </div>
           </div>
+          <div class="target-panel" id="target-panel" role="tabpanel" aria-labelledby="${pick ? 'mode-tab-pick' : 'mode-tab-all'}">${prepareTargetsPanelHTML(d)}</div>
           <div class="dock-foot">
-            <span class="dock-foot-meta">${d.files.length ? `共 ${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}</span>
-            <button class="btn btn--prominent" type="button" data-action="publish" ${canPublish ? '' : 'disabled'}>${ICON.send}<span>发布分享</span></button>
+            <span class="dock-foot-meta" id="dock-foot-meta">${d.files.length ? `共 ${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}</span>
+            <button class="btn btn--prominent" id="btn-publish" type="button" data-action="publish" ${canPublish ? '' : 'disabled'}>${ICON.send}<span>发布分享</span></button>
           </div>
-        </div>`;
+        </div>`,
+        'prepare'
+      );
       return;
     }
 
@@ -744,7 +946,8 @@
       if (sigs.dock === sig) return;
       sigs.dock = sig;
       const canQueue = state.peers.length > 0;
-      $('#dock').innerHTML = `
+      setDockHTML(
+        `
         <div class="dock-card">
           <div class="dock-head">
             <div class="dock-head-main">
@@ -762,7 +965,9 @@
               ? `<p class="dock-note">你排在 <strong>第 ${pos} 位</strong>，轮到你时会自动打开发送面板${state.draft && state.draft.intentCount ? `（已暂存 ${state.draft.intentCount} 个待发送文件）` : ''}。</p>`
               : `<p class="dock-note">${esc(t.holderName)} 用完发送权后，你可以立即接着发。</p>`
           }
-        </div>`;
+        </div>`,
+        'occupied'
+      );
       updateOccupiedLive();
       return;
     }
@@ -771,7 +976,8 @@
     const sig = JSON.stringify({ n: localEpoch, idle: true, peers: state.peers.length });
     if (sigs.dock === sig) return;
     sigs.dock = sig;
-    $('#dock').innerHTML = `
+    setDockHTML(
+      `
       <div class="dock-card">
         <div class="dock-head">
           <div class="dock-head-main">
@@ -780,8 +986,10 @@
           </div>
           <button class="btn btn--prominent" type="button" data-action="acquire">${ICON.send}<span>发送文件</span></button>
         </div>
-        <p class="dock-note">${state.peers.length ? '点「发送文件」或把文件拖进窗口。发布后，对方自己决定是否接收。' : '圈里还没有其他设备。让对方连上同一个 Wi-Fi 并打开 Send King，就能开始互传。'}</p>
-      </div>`;
+        <p class="dock-note">${state.peers.length ? '点「发送文件」或把文件拖进窗口。发布后，是否接收由对方决定。' : '同一片网络里，等另一台设备打开 Send King，它就会出现在圈里。'}</p>
+      </div>`,
+      'idle'
+    );
   }
 
   function sendingPanelHTML(s) {
@@ -909,6 +1117,11 @@
           </div>`
         )
         .join('');
+      const firstCard = el.firstElementChild;
+      if (firstCard && !REDUCED_MOTION) {
+        firstCard.classList.add('panel-enter');
+        firstCard.addEventListener('animationend', () => firstCard.classList.remove('panel-enter'), { once: true });
+      }
     }
     for (const r of list) {
       const card = el.querySelector(`[data-rkey="${r.key}"]`);
@@ -920,6 +1133,174 @@
       const bytes = $('.recv-bytes', card);
       if (bytes) bytes.textContent = `${fmtBytes(r.received)} / ${fmtBytes(r.totalSize)}`;
     }
+  }
+
+  // --------------------------------------------------------- 通用二次确认弹窗
+  function trapFocus(container, e) {
+    const focusables = $$(
+      'button:not([disabled]):not([hidden]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      container
+    ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const idx = focusables.indexOf(document.activeElement);
+    let nextEl;
+    if (e.shiftKey) nextEl = idx <= 0 ? last : focusables[idx - 1];
+    else nextEl = idx === -1 || idx === focusables.length - 1 ? first : focusables[idx + 1];
+    e.preventDefault();
+    nextEl.focus();
+  }
+
+  function confirmAction(opts = {}) {
+    // 同一时刻只保留一个确认弹窗；旧的按取消处理
+    if (confirmState) resolveConfirm(false, true);
+    return new Promise((resolve) => {
+      const scrim = $('#confirm-scrim');
+      const sheet = $('#confirm-sheet');
+      const danger = opts.tone === 'danger';
+      const iconEl = $('#confirm-icon');
+      iconEl.className = `confirm-icon${danger ? ' confirm-icon--danger' : ''}`;
+      iconEl.innerHTML = opts.icon || (danger ? ICON.alert : ICON.info);
+      $('#confirm-title').textContent = opts.title || '请确认';
+      const msgEl = $('#confirm-message');
+      msgEl.textContent = opts.message || '';
+      msgEl.hidden = !opts.message;
+      $('#confirm-cancel').textContent = opts.cancelLabel || '取消';
+      const ok = $('#confirm-ok');
+      ok.textContent = opts.confirmLabel || '确定';
+      ok.className = `btn ${danger ? 'btn--danger' : 'btn--prominent'}`;
+      scrim.classList.remove('is-closing');
+      scrim.hidden = false;
+      sheet.scrollTop = 0;
+      const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      confirmState = { resolve, returnFocus, closing: false, opts };
+      const target = danger ? $('#confirm-cancel') : ok;
+      requestAnimationFrame(() => {
+        if (confirmState && !confirmState.closing) target.focus({ preventScroll: true });
+      });
+    });
+  }
+
+  function resolveConfirm(result, instant) {
+    const st = confirmState;
+    if (!st || st.closing) return;
+    st.closing = true;
+    const scrim = $('#confirm-scrim');
+    const finish = () => {
+      if (confirmState !== st) return;
+      scrim.hidden = true;
+      scrim.classList.remove('is-closing');
+      confirmState = null;
+      if (st.returnFocus && document.contains(st.returnFocus)) {
+        try {
+          st.returnFocus.focus({ preventScroll: true });
+        } catch {
+          /* ignore */
+        }
+      }
+      st.resolve(result);
+      if (result && typeof st.opts.onResolved === 'function') st.opts.onResolved();
+    };
+    if (instant || REDUCED_MOTION) {
+      finish();
+      return;
+    }
+    scrim.classList.add('is-closing');
+    setTimeout(finish, 150);
+  }
+
+  // ---------------------------------------------------------------- 新手引导
+  let onboardReturnFocus = null;
+
+  function onboardingSeen() {
+    try {
+      return localStorage.getItem(ONBOARD_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function markOnboardingSeen() {
+    try {
+      localStorage.setItem(ONBOARD_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function maybeAutoOnboarding() {
+    if (onboardOpen || confirmState || !state) return;
+    if (state.incoming && state.incoming.length) return;
+    if (onboardingSeen()) return;
+    openOnboarding(0);
+  }
+
+  function renderOnboarding(dir) {
+    const step = ONBOARDING_STEPS[onboardStep];
+    if (!step) return;
+    $('#onboard-visual').innerHTML = step.art;
+    $('#onboard-kicker').textContent = step.kicker;
+    $('#onboard-title').textContent = step.title;
+    $('#onboard-text').textContent = step.text;
+    $('#onboard-dots').innerHTML = ONBOARDING_STEPS.map((_, i) => `<span${i === onboardStep ? ' class="is-active"' : ''}></span>`).join('');
+    const back = $('#onboard-back');
+    const next = $('#onboard-next');
+    back.hidden = onboardStep === 0;
+    next.textContent = onboardStep === ONBOARDING_STEPS.length - 1 ? '开始使用' : '下一步';
+    if (dir) {
+      const copy = $('#onboard-copy');
+      copy.classList.remove('is-swapping', 'is-left');
+      // 强制回流后再加类，让每一步切换都有方向感的淡入动画
+      void copy.offsetWidth;
+      if (dir < 0) copy.classList.add('is-left');
+      copy.classList.add('is-swapping');
+    }
+  }
+
+  function openOnboarding(step) {
+    if (onboardOpen) {
+      onboardGoto(step - onboardStep);
+      return;
+    }
+    onboardOpen = true;
+    onboardStep = Math.max(0, Math.min(ONBOARDING_STEPS.length - 1, step || 0));
+    onboardReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    renderOnboarding(0);
+    $('#onboard-scrim').hidden = false;
+    requestAnimationFrame(() => {
+      const next = $('#onboard-next');
+      if (next && onboardOpen) next.focus({ preventScroll: true });
+    });
+  }
+
+  function closeOnboarding() {
+    if (!onboardOpen) return;
+    onboardOpen = false;
+    markOnboardingSeen();
+    $('#onboard-scrim').hidden = true;
+    const back = onboardReturnFocus;
+    onboardReturnFocus = null;
+    if (back && document.contains(back)) {
+      try {
+        back.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function onboardGoto(delta) {
+    const next = onboardStep + delta;
+    if (next < 0) return;
+    if (next >= ONBOARDING_STEPS.length) {
+      closeOnboarding();
+      return;
+    }
+    onboardStep = next;
+    renderOnboarding(delta);
+    const btn = delta > 0 ? $('#onboard-next') : $('#onboard-back');
+    if (btn && !btn.hidden) btn.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------- incoming dialog
@@ -934,6 +1315,7 @@
         sigs.incoming = '';
         incomingSel = { id: null, checked: new Set(), trust: false };
       }
+      maybeAutoOnboarding();
       return;
     }
     const inc = list[0];
@@ -1007,8 +1389,7 @@
     const btn = $('#btn-clear-history');
     const has = state.history.length > 0;
     btn.hidden = !has;
-    const label = clearArmed ? '确认清空？' : '清空';
-    if (btn.textContent !== label) btn.textContent = label;
+    if (btn.textContent !== '清空') btn.textContent = '清空';
     $('#history-sub').textContent = has ? `共 ${state.history.length} 条记录` : '本机收到和发出的文件';
   }
 
@@ -1176,6 +1557,17 @@
       <h2 class="list-section-header">软件更新</h2>
       <div class="list">${updateHTML(state.update)}</div>
 
+      <h2 class="list-section-header">帮助</h2>
+      <div class="list">
+        <div class="list-row">
+          <div class="set-row-main">
+            <span class="set-row-title">新手引导</span>
+            <span class="set-row-desc">重新查看 Send-圈、一传多与接收确认的使用说明</span>
+          </div>
+          <button class="btn btn--tinted btn--sm" type="button" data-action="show-onboarding">重新查看</button>
+        </div>
+      </div>
+
       <h2 class="list-section-header">关于</h2>
       <div class="list">
         <div class="list-row"><span class="set-row-title">版本</span><span class="set-row-value">Send King ${esc(state.version)}</span></div>
@@ -1290,8 +1682,34 @@
         if (!res.ok) await toastError(res, '无法连接发送协调者，请稍后再试');
         break;
       }
-      case 'leave':
+      case 'leave': {
+        const d = state.draft || {};
+        const hasDraft = (d.files && d.files.length > 0) || Array.isArray(d.targets);
+        const ok = await confirmAction({
+          title: '放弃发送？',
+          message: hasDraft
+            ? '已选的草稿和接收设备选择会被清除，发送权将释放给下一位。'
+            : '发送权将被释放，其他设备可以立即开始发送。',
+          confirmLabel: '放弃发送',
+          cancelLabel: '继续准备',
+          tone: 'danger',
+        });
+        if (!ok) break;
+        await api('POST', '/api/token/action', { action: 'leave' });
+        break;
+      }
       case 'cancel-queue': {
+        const paused = state.draft && state.draft.intentCount;
+        const ok = await confirmAction({
+          title: '退出排队？',
+          message: paused
+            ? `退出后不会再自动打开发送面板，已暂存的 ${paused} 个待发送文件会保留。`
+            : '退出后轮到你时不会自动打开发送面板，可以稍后重新排队。',
+          confirmLabel: '退出排队',
+          cancelLabel: '继续排队',
+          tone: 'danger',
+        });
+        if (!ok) break;
         await api('POST', '/api/token/action', { action: 'leave' });
         break;
       }
@@ -1322,10 +1740,26 @@
         break;
       }
       case 'cancel-send': {
+        const ok = await confirmAction({
+          title: '取消本次发送？',
+          message: '正在接收的设备会立即停止下载，已经传出的部分不会保留。',
+          confirmLabel: '取消发送',
+          cancelLabel: '继续发送',
+          tone: 'danger',
+        });
+        if (!ok) break;
         await api('POST', '/api/send/cancel');
         break;
       }
       case 'cancel-receive': {
+        const ok = await confirmAction({
+          title: '停止接收？',
+          message: '已下载的部分不会保留，你可以稍后请对方重新分享。',
+          confirmLabel: '停止接收',
+          cancelLabel: '继续接收',
+          tone: 'danger',
+        });
+        if (!ok) break;
         await api('POST', '/api/receive/cancel', { key: el.dataset.key });
         break;
       }
@@ -1389,6 +1823,16 @@
         break;
       }
       case 'remove-trusted': {
+        const trusted = (state.settings.trusted || []).find((t) => t.id === el.dataset.id);
+        const name = trusted ? trusted.name : '这台设备';
+        const ok = await confirmAction({
+          title: '移除信任设备？',
+          message: `移除「${name}」后，它再次分享文件时会重新询问你是否接收。`,
+          confirmLabel: '移除',
+          cancelLabel: '取消',
+          tone: 'danger',
+        });
+        if (!ok) break;
         await api('POST', '/api/trust/remove', { id: el.dataset.id });
         break;
       }
@@ -1437,7 +1881,18 @@
       }
       case 'install-update': {
         const u = state.update || {};
+        const busyTransfer = !!(state.sending || state.receiving.length > 0);
+        const versionLabel = u.latestVersion ? ` v${u.latestVersion}` : '';
         if (u.mode === 'apk') {
+          const ok = await confirmAction({
+            title: '安装更新？',
+            message: `即将安装${versionLabel}并调起系统安装程序，按提示覆盖安装即可，数据不受影响。${busyTransfer ? '当前正在传输，安装会中断这一次传输。' : ''}`,
+            confirmLabel: '继续安装',
+            cancelLabel: '稍后再说',
+            tone: busyTransfer ? 'danger' : undefined,
+            icon: ICON.restart,
+          });
+          if (!ok) break;
           const bridge = APK_BRIDGE || window.SendKingAndroid;
           if (!bridge || typeof bridge.installApk !== 'function') {
             showToast('当前版本不支持应用内安装，请重新下载安装包', 'error');
@@ -1455,6 +1910,15 @@
           else showToast('无法打开系统安装程序，请检查「安装未知应用」权限', 'error');
           break;
         }
+        const ok = await confirmAction({
+          title: '重启并更新？',
+          message: `Send King 将重启并完成${versionLabel}更新，当前设置和传输记录都会保留。${busyTransfer ? '当前正在传输，重启会中断这一次传输。' : ''}`,
+          confirmLabel: '重启并更新',
+          cancelLabel: '稍后再说',
+          tone: busyTransfer ? 'danger' : undefined,
+          icon: ICON.restart,
+        });
+        if (!ok) break;
         const res = await api('POST', '/api/update/install');
         if (!res.ok) await toastError(res);
         else showToast('正在重启并安装更新…', 'info');
@@ -1478,6 +1942,22 @@
         await openExternal(u.downloadUrl || u.releaseUrl || 'https://github.com/IBUSHIVIP/Send-King/releases');
         break;
       }
+      case 'show-onboarding': {
+        openOnboarding(0);
+        break;
+      }
+      case 'onboard-skip': {
+        closeOnboarding();
+        break;
+      }
+      case 'onboard-back': {
+        onboardGoto(-1);
+        break;
+      }
+      case 'onboard-next': {
+        onboardGoto(1);
+        break;
+      }
       default:
         break;
     }
@@ -1491,21 +1971,56 @@
   }
 
   // --------------------------------------------------------------- view switch
+  function updateNavIndicator() {
+    const nav = $('#top-nav');
+    const ind = $('#nav-indicator');
+    if (!nav || !ind) return;
+    const active = $('.nav-item[aria-current="page"]', nav);
+    if (!active || active.hidden || active.offsetParent === null) return;
+    ind.style.width = `${active.offsetWidth}px`;
+    ind.style.transform = `translateX(${active.offsetLeft}px)`;
+  }
+
   function switchView(name) {
     if (!['circle', 'history', 'settings'].includes(name)) return;
+    const changed = currentView !== name;
     currentView = name;
     $$('.view').forEach((v) => {
-      v.hidden = v.dataset.view !== name;
+      const show = v.dataset.view === name;
+      v.hidden = !show;
+      if (show) {
+        if (!REDUCED_MOTION) {
+          v.classList.remove('view-enter');
+          void v.offsetWidth;
+          v.classList.add('view-enter');
+          v.addEventListener('animationend', () => v.classList.remove('view-enter'), { once: true });
+        }
+      } else {
+        v.classList.remove('view-enter');
+      }
     });
     $$('.nav-item, .tab').forEach((b) => {
       if (b.dataset.view === name) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
+    updateNavIndicator();
     if (name === 'circle') requestAnimationFrame(() => layoutOrbit());
+    void changed;
   }
 
   // ------------------------------------------------------------------- events
-  function onDocumentClick(e) {
+  async function onDocumentClick(e) {
+    // 二次确认弹窗优先拦截
+    if (e.target.closest && (e.target.closest('#confirm-cancel') || e.target === $('#confirm-scrim'))) {
+      resolveConfirm(false);
+      return;
+    }
+    if (e.target.closest && e.target.closest('#confirm-ok')) {
+      resolveConfirm(true);
+      return;
+    }
+    if (e.target.closest && e.target.closest('#confirm-sheet')) return;
+
     const viewBtn = e.target.closest('.nav-item, .tab');
     if (viewBtn) {
       switchView(viewBtn.dataset.view);
@@ -1521,26 +2036,34 @@
     const targetBtn = e.target.closest('[data-targets-value]');
     if (targetBtn) {
       const v = targetBtn.dataset.targetsValue;
-      if (v === 'all') api('POST', '/api/draft/targets', { targets: 'all' });
-      else if (!Array.isArray(state.draft.targets)) api('POST', '/api/draft/targets', { targets: [] });
+      // 已经是当前标签时不重复提交，避免「指定设备」被误清空
+      if (v === 'all') {
+        if (!Array.isArray(state.draft.targets)) return;
+        api('POST', '/api/draft/targets', { targets: 'all' });
+      } else if (v === 'pick') {
+        if (Array.isArray(state.draft.targets)) return;
+        api('POST', '/api/draft/targets', { targets: [] });
+      }
       return;
     }
 
     if (e.target.closest('#btn-clear-history')) {
-      if (!clearArmed) {
-        clearArmed = true;
-        clearTimer = setTimeout(() => {
-          clearArmed = false;
-          renderClearButton();
-        }, 3000);
-        renderClearButton();
+      const count = state.history.length;
+      const ok = await confirmAction({
+        title: '清空传输记录？',
+        message: `共 ${count} 条记录将被删除，已接收的文件和正在进行的传输不受影响。`,
+        confirmLabel: '清空记录',
+        cancelLabel: '取消',
+        tone: 'danger',
+      });
+      if (!ok) return;
+      const res = await api('POST', '/api/history/clear');
+      if (res.ok) {
+        localEpoch++;
+        showToast('已清空传输记录', 'success');
+        render();
       } else {
-        clearArmed = false;
-        clearTimeout(clearTimer);
-        api('POST', '/api/history/clear').then(() => {
-          localEpoch++;
-          render();
-        });
+        await toastError(res, '清空失败，请重试');
       }
       return;
     }
@@ -1564,9 +2087,44 @@
   }
 
   function onKeydown(e) {
-    if (e.key === 'Escape' && state && state.incoming.length) {
-      const inc = state.incoming[0];
-      if (inc) api('POST', `/api/incoming/${encodeURIComponent(inc.id)}/reject`, {});
+    // 1) 确认弹窗在最上层
+    if (confirmState) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        resolveConfirm(false);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        trapFocus($('#confirm-sheet'), e);
+      }
+      return;
+    }
+    // 2) 接收确认弹窗（层级高于新手引导）
+    if (state && state.incoming.length) {
+      if (e.key === 'Escape') {
+        const inc = state.incoming[0];
+        if (inc) {
+          e.preventDefault();
+          api('POST', `/api/incoming/${encodeURIComponent(inc.id)}/reject`, {});
+        }
+      } else if (e.key === 'Tab') {
+        trapFocus($('#incoming-sheet'), e);
+      }
+      return;
+    }
+    // 3) 新手引导
+    if (onboardOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeOnboarding();
+      } else if (e.key === 'Tab') {
+        trapFocus($('#onboard-sheet'), e);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        onboardGoto(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        onboardGoto(-1);
+      }
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -1584,20 +2142,6 @@
         if (btn) act('save-name', btn);
       } else if (el && el.id === 'draft-zone' && el.dataset.action === 'pick-files') {
         act('pick-files', el);
-      }
-    }
-    if (e.key === 'Tab' && state && state.incoming.length) {
-      const sheet = $('#incoming-sheet');
-      const focusables = $$('button:not([disabled]), input, [tabindex="0"]', sheet).filter((el) => el.offsetParent !== null);
-      if (!focusables.length) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
       }
     }
   }
@@ -1672,13 +2216,18 @@
 
     const ro = new ResizeObserver(() => layoutOrbit());
     ro.observe($('#stage'));
+    const navRo = new ResizeObserver(() => updateNavIndicator());
+    const navEl = $('#top-nav');
+    if (navEl) navRo.observe(navEl);
     window.addEventListener('resize', () => {
       circlePage = Math.min(circlePage, Math.max(0, Math.ceil((state ? state.peers.length : 0) / getPageSize()) - 1));
+      updateNavIndicator();
       if (state) {
         renderHeader();
         renderCircle();
       }
     });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => updateNavIndicator()).catch(() => {});
 
     setInterval(tickCountdowns, 250);
   }
@@ -1687,6 +2236,7 @@
   bindEvents();
   connect();
   requestAnimationFrame(() => {
+    updateNavIndicator();
     if (state) renderCircle();
   });
 })();
