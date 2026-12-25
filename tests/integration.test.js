@@ -551,3 +551,35 @@ test('Windows 便携版静默更新：wscript VBS 原地替换且不依赖 cmd /
     try { fs.rmSync(dir + '-mgr', { recursive: true, force: true }); } catch {}
   }
 });
+
+test('v1.2.4 回归：更新重启不继承旧版 SK_VERSION，并暴露 /api/diag 诊断数据', async () => {
+  const { portableUpdateEnv } = require('../src/main/updater');
+  const env = portableUpdateEnv({ SK_VERSION: '1.2.2', SK_ANDROID_NET_FILE: '/tmp/x', FOO: '1' }, 'C:/a.exe', 'C:/b.exe');
+  assert.equal(env.SK_VERSION, undefined);
+  assert.equal(env.SK_ANDROID_NET_FILE, undefined);
+  assert.equal(env.FOO, '1');
+  assert.equal(env.SK_TARGET, 'C:/a.exe');
+  assert.equal(env.SK_NEW, 'C:/b.exe');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
+  const setIdx = mainSrc.indexOf('process.env.SK_VERSION = app.getVersion()');
+  const reqIdx = mainSrc.indexOf("const { SendKingApp } = require('./app')");
+  assert.ok(setIdx > 0 && reqIdx > setIdx, 'SK_VERSION 必须在 require("./app") 之前设置');
+
+  const dataDir = path.join(ROOT, 'diag', 'data');
+  const saveDir = path.join(ROOT, 'diag', 'received');
+  fs.mkdirSync(saveDir, { recursive: true });
+  const app = new SendKingApp({ dataDir, saveDir, name: '诊断机', kind: 'laptop' });
+  await app.start();
+  try {
+    const res = await fetch(`http://127.0.0.1:${app.port}/api/diag`);
+    assert.equal(res.status, 200);
+    const d = await res.json();
+    assert.equal(d.kind, 'laptop');
+    assert.equal(typeof d.httpPort, 'number');
+    assert.ok(Array.isArray(d.interfaces));
+    assert.ok(Array.isArray(d.broadcastTargets));
+    assert.ok(d.discovery && typeof d.discovery.sent === 'number' && typeof d.discovery.recv === 'number');
+  } finally {
+    await app.stop();
+  }
+});

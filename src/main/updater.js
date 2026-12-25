@@ -466,7 +466,7 @@ class UpdateManager {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
-      env: { ...process.env, SK_TARGET: target, SK_NEW: next },
+      env: portableUpdateEnv(process.env, target, next),
     });
     // wscript 启动失败时不要把未捕获的 error 抛成崩溃
     child.on('error', () => {});
@@ -587,4 +587,17 @@ function portableUpdateScript() {
   ].join('\r\n');
 }
 
-module.exports = { UpdateManager, compareVersions, pickAsset, portableUpdateScript, REPO, RELEASES_PAGE };
+/**
+ * Environment handed to the detached update host. Strip process-local values
+ * that describe the OLD version / old process (notably SK_VERSION), otherwise
+ * VBScript's sh.Run inherits them and the relaunched app can load a stale
+ * version before main.js refreshes it.
+ */
+function portableUpdateEnv(baseEnv, target, next) {
+  const env = { ...(baseEnv || process.env), SK_TARGET: target, SK_NEW: next };
+  delete env.SK_VERSION;
+  delete env.SK_ANDROID_NET_FILE;
+  return env;
+}
+
+module.exports = { UpdateManager, compareVersions, pickAsset, portableUpdateScript, portableUpdateEnv, REPO, RELEASES_PAGE };

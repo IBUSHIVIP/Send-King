@@ -389,6 +389,7 @@ module.exports = {
   safeFileName,
   VIRTUAL_IFACE_RE,
   isVirtualAddress,
+  androidNetworkHints,
   lanInterfaces,
   lanBroadcastTargets,
   lanSubnetTargets,

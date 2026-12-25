@@ -2,6 +2,11 @@
 
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session } = require('electron');
 const path = require('node:path');
+
+// 必须在 require('./app') 之前写入版本号：version.js 在模块首次加载时就会读取它。
+// 否则自动更新重启后，子进程会继承上一版残留的 SK_VERSION 环境变量，界面显示旧版本号。
+process.env.SK_VERSION = app.getVersion();
+
 const { SendKingApp } = require('./app');
 const { UpdateManager } = require('./updater');
 

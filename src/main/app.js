@@ -5,7 +5,7 @@ const { Store } = require('./config');
 const { Discovery } = require('./discovery');
 const { TokenManager } = require('./token');
 const { TransferManager } = require('./transfer');
-const { callJson, localAddresses, sleep } = require('./util');
+const { callJson, localAddresses, sleep, lanInterfaces, lanBroadcastTargets, lanSubnetTargets, androidNetworkHints } = require('./util');
 const { createRequestHandler } = require('./http');
 
 const VERSION = require('./version');
@@ -280,6 +280,41 @@ class SendKingApp {
       },
       notice: this.notice,
       update: this.updater ? this.updater.getState() : null,
+    };
+  }
+
+  /** Network diagnostics snapshot used by /api/diag (copy from phone browser to debug). */
+  getDiagnostics() {
+    const s = this.store.get();
+    let ifaces = [];
+    let broadcasts = [];
+    let subnetCount = 0;
+    let hints = [];
+    try {
+      ifaces = lanInterfaces();
+      broadcasts = lanBroadcastTargets();
+      subnetCount = lanSubnetTargets().length;
+      hints = androidNetworkHints();
+    } catch {
+      /* ignore */
+    }
+    return {
+      now: Date.now(),
+      version: VERSION,
+      platform: process.platform,
+      kind: s.kind,
+      node: process.version,
+      pid: process.pid,
+      deviceId: s.deviceId,
+      deviceName: s.deviceName,
+      stealth: !!s.stealth,
+      httpPort: this.port,
+      discovery: this.discovery ? this.discovery.getStats() : null,
+      peers: this.discovery ? this.discovery.getPeers().length : 0,
+      interfaces: ifaces.map((i) => ({ name: i.name, address: i.address, netmask: i.netmask, virtual: !!i.virtual })),
+      nativeHints: hints.map((i) => ({ name: i.name, address: i.address, netmask: i.netmask, broadcast: i.broadcast || '' })),
+      broadcastTargets: broadcasts,
+      subnetTargetCount: subnetCount,
     };
   }
 

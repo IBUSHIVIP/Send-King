@@ -104,6 +104,7 @@ async function handleApi(app, req, res, url, method) {
 
   // ----------------------------------------------------------- local UI API
   if (method === 'GET' && p === '/api/state') return sendJson(res, 200, app.getState());
+  if (method === 'GET' && p === '/api/diag') return sendJson(res, 200, app.getDiagnostics());
 
   if (method === 'GET' && p === '/api/events') {
     res.writeHead(200, {

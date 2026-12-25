@@ -37,6 +37,11 @@ class Discovery extends EventEmitter {
     // Unicast sweep: keeps phones (whose OS filters UDP broadcast) discoverable.
     this.sweep = process.env.SK_NO_SWEEP !== '1';
     this._stopped = false;
+    this.stats = { sent: 0, recv: 0, lastRecvAt: 0, lastFrom: '', lastType: '' };
+  }
+
+  getStats() {
+    return { port: this.port, sweep: this.sweep, ...this.stats };
   }
 
   _subnetTargets() {
@@ -139,6 +144,7 @@ class Discovery extends EventEmitter {
       const key = `${iface}|${addr}`;
       if (seen.has(key)) return;
       seen.add(key);
+      this.stats.sent += 1;
       this._sendPacket(buf, addr, this.port, iface);
     };
     let targets = [];
@@ -231,6 +237,10 @@ class Discovery extends EventEmitter {
     }
     if (!msg || typeof msg !== 'object') return;
     if (msg.id === this.id) return; // own broadcast
+    this.stats.recv += 1;
+    this.stats.lastRecvAt = Date.now();
+    this.stats.lastFrom = rinfo && rinfo.address ? rinfo.address : '';
+    this.stats.lastType = msg.t || '';
 
     if (msg.t === 'hello') {
       if (!msg.id || !msg.port) return;
