@@ -165,6 +165,77 @@ function prepareFixtures() {
 const apps = {};
 const wins = {};
 
+// 虚拟更新器：模拟启动自动检查发现 v1.4.0，驱动升级询问弹窗的各个状态截图
+function createFakeUpdater(app) {
+  const notes = [
+    '## Send King v1.4.0',
+    '',
+    '一次更稳、更清爽的更新：修复 Windows 白屏，Send-圈改为圆形设备气泡，启动时自动询问升级。',
+    '',
+    '### 修复 Windows 白屏',
+    '',
+    '- 移除导致 **Windows 真机白屏** 的 `--in-process-gpu` 开关，界面恢复稳定显示。',
+    '- 保留 `afterPack` 裁剪等其余轻量化措施。',
+    '',
+    '### Send-圈 新界面',
+    '',
+    '- 大圆内嵌圆形设备气泡：本机居中，其他设备环绕排列，气泡随圈直径等比缩放。',
+    '- 精简圈视图顶部，界面只保留圆与底部操作面板。',
+    '',
+    '### 启动自动检查更新',
+    '',
+    '- 打开软件自动检查新版本并弹出更新说明，可一键下载、重启更新。',
+  ].join('\n');
+  let st = {
+    status: 'idle', mode: 'portable', currentVersion: '1.4.0', latestVersion: '', notes: '', releaseUrl: 'https://github.com/IBUSHIVIP/Send-King/releases', downloadUrl: '', assetName: '', size: 0, percent: 0, error: '', publishedAt: '', checkedAt: 0, platform: 'win32', arch: 'x64',
+  };
+  let timer = null;
+  const fake = {
+    getState: () => ({ ...st }),
+    reset() {
+      if (timer) clearInterval(timer);
+      st = { ...st, status: 'idle', latestVersion: '', notes: '', assetName: '', size: 0, percent: 0, error: '', downloadUrl: '' };
+      app.push();
+    },
+    async check() {
+      st = { ...st, status: 'checking', error: '' };
+      app.push();
+      await sleep(120);
+      st = {
+        ...st, status: 'available', latestVersion: '1.4.0', notes, assetName: 'Send-King-1.4.0-win-x64.exe', size: 96900000, publishedAt: new Date().toISOString(), checkedAt: Date.now(), downloadUrl: 'https://github.com/IBUSHIVIP/Send-King/releases/tag/v1.4.0',
+      };
+      app.push();
+      return { ...st };
+    },
+    async download() {
+      if (st.status !== 'available') return st;
+      let p = 0;
+      st = { ...st, status: 'downloading', percent: p };
+      app.push();
+      await new Promise((resolve) => {
+        timer = setInterval(() => {
+          p = Math.min(100, p + 5);
+          if (p >= 100) {
+            clearInterval(timer);
+            timer = null;
+            st = { ...st, status: 'downloaded', percent: 100 };
+            app.push();
+            resolve();
+          } else {
+            st = { ...st, status: 'downloading', percent: p };
+            app.push();
+          }
+        }, 90);
+      });
+      return st;
+    },
+    install() {
+      return { restarting: true };
+    },
+  };
+  return fake;
+}
+
 async function launch(key, name, kind, width, height) {
   const a = new SendKingApp({
     dataDir: path.join(TMP, `data-${key}`),
@@ -323,6 +394,30 @@ console.log('A 取得发送权并添加文件…');
   // 等发送完成的瞬时提示（toast / 气泡绿色高亮）自然消失，再截深色稳定态
   await sleep(3600);
 
+  // ------------------------------------------------------- v1.4.0 升级询问弹窗
+  console.log('升级询问弹窗（模拟启动自动检查发现 v1.4.0）…');
+  const fakeUpdater = createFakeUpdater(apps.A);
+  apps.A.setUpdater(fakeUpdater);
+  await fakeUpdater.check();
+  await waitDom(wins.A, () => {
+    const scrim = document.querySelector('#update-scrim');
+    const btn = document.querySelector('#update-primary');
+    return !!(scrim && !scrim.hidden && btn && btn.textContent.includes('立即更新') && document.querySelector('#update-notes .upd-list'));
+  }, 6000, 'update prompt visible');
+  await shot(wins.A, '20-update-prompt-light.png', 700);
+  await clickIn(wins.A, '#update-primary');
+  await waitDom(wins.A, () => {
+    const p = document.querySelector('#update-progress');
+    const t = document.querySelector('#update-progress-text');
+    if (!p || p.hidden || !t) return false;
+    const n = parseInt(t.textContent, 10);
+    return n >= 15 && n <= 85;
+  }, 8000, 'update downloading');
+  await shot(wins.A, '21-update-downloading-light.png');
+  await waitDom(wins.A, () => document.querySelector('#update-primary').textContent.includes('重启并更新'), 10000, 'update downloaded');
+  await clickIn(wins.A, '#update-later');
+  await waitDom(wins.A, () => !!document.querySelector('#update-scrim[hidden]'));
+
   // ---------------------------------------------------------------- dark
   console.log('深色模式…');
   nativeTheme.themeSource = 'dark';
@@ -336,6 +431,24 @@ console.log('A 取得发送权并添加文件…');
   }
   await sleep(900);
   await shot(wins.A, '13-circle-dark.png');
+
+  // v1.4.0：深色主题下，设置页手动检查更新 → 同样弹出带更新说明的询问弹窗
+  console.log('深色主题下手动检查更新弹窗…');
+  fakeUpdater.reset();
+  await sleep(300);
+  await clickIn(wins.A, '.nav-item[data-view="settings"]');
+  await waitDom(wins.A, () => !!document.querySelector('#settings-root [data-action="check-update"]'));
+  await clickIn(wins.A, '[data-action="check-update"]');
+  await waitDom(wins.A, () => {
+    const scrim = document.querySelector('#update-scrim');
+    const btn = document.querySelector('#update-primary');
+    return !!(scrim && !scrim.hidden && btn && btn.textContent.includes('立即更新'));
+  }, 6000, 'dark update prompt visible');
+  await shot(wins.A, '22-update-prompt-dark.png', 600);
+  await clickIn(wins.A, '#update-later');
+  await waitDom(wins.A, () => !!document.querySelector('#update-scrim[hidden]'));
+  await clickIn(wins.A, '.nav-item[data-view="circle"]');
+  await sleep(500);
 
   await post(apps.A.port, '/api/token/action', { action: 'acquire', paths: [fx.pdf, fx.xlsx] });
   await waitFor(() => holderIsA() && st('A').draft.files.length === 2, 8000, 80, 'A preparing dark');

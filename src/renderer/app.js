@@ -93,36 +93,33 @@
       title: '打开，就在同一个圈',
       text: '同一片 Wi-Fi 下，所有打开 Send King 的设备会自动出现在同一个 Send-圈里。没有主机，也不用配对。',
       art: `<svg class="ob-svg" viewBox="0 0 420 204" role="presentation">
-        <circle class="ob-line" cx="210" cy="110" r="84"/>
-        <circle class="ob-dash" cx="210" cy="110" r="56" opacity=".55"/>
-        <rect class="ob-node-self" x="164" y="85" width="92" height="50" rx="14"/>
-        <rect class="ob-card-accent" x="173" y="96" width="26" height="26" rx="8"/>
-        <rect class="ob-stroke-thin-w" x="180" y="102" width="12" height="8" rx="1.5"/>
-        <path class="ob-stroke-thin-w" d="M177 115h18"/>
-        <text x="206" y="105" class="ob-small">本机</text>
-        <text x="206" y="118" class="ob-small-2">MateBook</text>
-        <rect class="ob-card" x="168" y="10" width="84" height="42" rx="12"/>
-        <rect class="ob-card-soft" x="175" y="19" width="24" height="24" rx="8"/>
-        <rect class="ob-stroke-thin" x="183" y="24" width="8" height="14" rx="2"/>
-        <text x="205" y="29" class="ob-small">小米 15</text>
-        <circle cx="207" cy="39" r="2.5" class="ob-green-fill"/>
-        <text x="213" y="42" class="ob-small-2">在线</text>
-        <rect class="ob-card" x="22" y="134" width="86" height="42" rx="12"/>
-        <rect class="ob-card-soft" x="29" y="143" width="24" height="24" rx="8"/>
-        <rect class="ob-stroke-thin" x="36" y="148" width="10" height="14" rx="2.5"/>
-        <text x="59" y="153" class="ob-small">vivo X80</text>
-        <circle cx="61" cy="163" r="2.5" class="ob-green-fill"/>
-        <text x="67" y="166" class="ob-small-2">在线</text>
-        <rect class="ob-card" x="312" y="134" width="86" height="42" rx="12"/>
-        <rect class="ob-card-soft" x="319" y="143" width="24" height="24" rx="8"/>
-        <rect class="ob-stroke-thin" x="325" y="148" width="12" height="9" rx="1.5"/>
-        <path class="ob-stroke-thin" d="M322 160h18"/>
-        <text x="349" y="153" class="ob-small">办公 PC</text>
-        <circle cx="351" cy="163" r="2.5" class="ob-green-fill"/>
-        <text x="357" y="166" class="ob-small-2">在线</text>
-        <circle class="ob-dot-soft" cx="52" cy="44" r="5"/>
-        <circle class="ob-dot-soft" cx="370" cy="52" r="4"/>
-        <circle class="ob-dot" cx="316" cy="88" r="3"/>
+        <circle class="ob-ring-fill" cx="210" cy="102" r="94"/>
+        <circle class="ob-dot-soft" cx="146" cy="58" r="2.2"/>
+        <circle class="ob-dot-soft" cx="282" cy="152" r="2.2"/>
+        <circle class="ob-dot-soft" cx="292" cy="54" r="1.8"/>
+        <circle class="ob-dot-soft" cx="132" cy="150" r="1.8"/>
+        <circle class="ob-bubble" cx="173.4" cy="65.4" r="22"/>
+        <rect x="170.2" y="50" width="6.4" height="11" rx="2" fill="none" stroke="#fff" stroke-width="1.2"/>
+        <text x="173.4" y="72.5" text-anchor="middle" class="ob-white-small">小米 15</text>
+        <text x="173.4" y="81" text-anchor="middle" class="ob-white-small-2">在线</text>
+        <circle class="ob-bubble" cx="246.6" cy="65.4" r="22"/>
+        <rect x="240.5" y="52" width="12.2" height="8" rx="1.5" fill="none" stroke="#fff" stroke-width="1.2"/>
+        <path d="M243 62.5h7" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>
+        <text x="246.6" y="72.5" text-anchor="middle" class="ob-white-small">办公 PC</text>
+        <text x="246.6" y="81" text-anchor="middle" class="ob-white-small-2">在线</text>
+        <circle class="ob-bubble" cx="173.4" cy="138.6" r="22"/>
+        <rect x="170.2" y="123" width="6.4" height="11" rx="2" fill="none" stroke="#fff" stroke-width="1.2"/>
+        <text x="173.4" y="145.5" text-anchor="middle" class="ob-white-small">vivo X80</text>
+        <text x="173.4" y="154" text-anchor="middle" class="ob-white-small-2">在线</text>
+        <circle class="ob-bubble" cx="246.6" cy="138.6" r="22"/>
+        <rect x="240.2" y="124" width="12.8" height="9.5" rx="2" fill="none" stroke="#fff" stroke-width="1.2"/>
+        <text x="246.6" y="145.5" text-anchor="middle" class="ob-white-small">MatePad</text>
+        <text x="246.6" y="154" text-anchor="middle" class="ob-white-small-2">在线</text>
+        <circle class="ob-bubble ob-bubble-self" cx="210" cy="102" r="23.5"/>
+        <rect x="204.6" y="84.5" width="10.8" height="7.6" rx="1.5" fill="none" stroke="#fff" stroke-width="1.3"/>
+        <path d="M202.6 94.2h14.8" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>
+        <text x="210" y="108" text-anchor="middle" class="ob-white-small">本机</text>
+        <text x="210" y="117.5" text-anchor="middle" class="ob-white-small-2">MateBook</text>
       </svg>`,
     },
     {
@@ -364,6 +361,10 @@
   let onboardOpen = false;
   let onboardStep = 0;
   let onboardDir = 1;
+  let updatePromptOpen = false;
+  let updateDismissedVersion = '';
+  let updateReturnFocus = null;
+  let updateNotesKey = '';
 
   const me = () => state.self.id;
 
@@ -460,9 +461,14 @@
       }
     }
 
+    // 后台下载完成（用户曾点「稍后」收起弹窗）时重新询问是否立即重启更新
+    const wasDownloading = !!(prevState && prevState.update && prevState.update.status === 'downloading');
+    const nowDownloaded = !!(next.update && next.update.status === 'downloaded');
+
     firstState = false;
     if (next.settings) applyTheme(next.settings.theme || 'system');
     render();
+    if (wasDownloading && nowDownloaded) maybeUpdatePrompt(true);
   }
 
   // ------------------------------------------------------------------- render
@@ -479,17 +485,19 @@
     renderSettings();
     renderClearButton();
     maybeAutoOnboarding();
+    maybeUpdatePrompt();
   }
 
   function renderHeader() {
-    const n = state.peers.length + 1;
     const sub = $('#circle-sub');
+    if (!sub) return;
+    const n = state.peers.length + 1;
     sub.textContent = state.peers.length === 0 ? '同一片网络，同一个圈' : `同频 ${n} 台 · 自动成圈`;
   }
 
   // -------------------------------------------------------------- circle view
   function getPageSize() {
-    // 每页最多 6 台同圈设备：保证卡片沿正圆轨道不重叠；超窄屏降为 5 台
+    // 每页最多 6 台同圈设备：保证圆形气泡沿内环绕圈不重叠；超窄屏降为 5 台
     return window.innerWidth < 380 ? 5 : 6;
   }
 
@@ -603,14 +611,14 @@
           <span class="bubble-name"></span>
           <span class="bubble-status"><span class="bubble-status-dot" aria-hidden="true"></span><span class="bubble-status-text"></span></span>
         </span>
-        <span class="bubble-progress" aria-hidden="true"><i></i></span>
+        <span class="bubble-progress" aria-hidden="true"></span>
         <span class="bubble-badge" hidden></span>
         <span class="bubble-check" aria-hidden="true" hidden>${ICON.check}</span>
       </div>`;
     const refs = {
       slot,
       bubble: $('.bubble', slot),
-      progressBar: $('.bubble-progress > i', slot),
+      progressBar: $('.bubble-progress', slot),
       name: $('.bubble-name', slot),
       statusText: $('.bubble-status-text', slot),
       badge: $('.bubble-badge', slot),
@@ -754,6 +762,22 @@
     void selfSelected;
   }
 
+  // 圆形气泡布局比例（相对大圆半径 R）：
+  // orbit = 环绕设备中心到圈心的距离，dia = 设备气泡直径，ghost = 空圈占位气泡直径。
+  // 同圈越拥挤，气泡越小、轨道略外移，保证设备之间留有空隙且不越过圆圈边界。
+  const BUBBLE_REL = {
+    0: { orbit: 0.54, dia: 0.3, ghost: 0.28 },
+    1: { orbit: 0.6, dia: 0.48 },
+    2: { orbit: 0.57, dia: 0.48 },
+    3: { orbit: 0.56, dia: 0.48 },
+    4: { orbit: 0.57, dia: 0.48 },
+    5: { orbit: 0.58, dia: 0.38 },
+    6: { orbit: 0.59, dia: 0.36 },
+  };
+  // 环绕设备起始角度（度）：避开正上方状态胶囊与正下方分页胶囊；
+  // 4 台时落在四个斜角，与参考图的环绕观感一致。
+  const BUBBLE_START = { 1: -45, 2: -45, 3: -30, 4: -135, 5: -54, 6: -60 };
+
   function layoutOrbit() {
     const stage = $('#stage');
     if (!stage || stage.hidden) return;
@@ -761,41 +785,53 @@
     const w = stage.clientWidth;
     const h = stage.clientHeight;
     if (!w || !h) return;
-    stage.classList.toggle('is-compact', h < 430);
-    const cs = getComputedStyle(stage);
-    const nodeW = parseFloat(cs.getPropertyValue('--node-w')) || 132;
-    const nodeH = parseFloat(cs.getPropertyValue('--node-h')) || 88;
     const peers = state.peers;
     const pageSize = getPageSize();
     const totalPages = Math.max(1, Math.ceil(peers.length / pageSize));
     const page = Math.min(circlePage, totalPages - 1);
     const pagePeers = peers.slice(page * pageSize, page * pageSize + pageSize);
-    const empty = pagePeers.length === 0;
+    const total = pagePeers.length;
+    const empty = total === 0;
+    const blocked = empty && localNetworkBlocked();
 
-    // 正圆轨道「Send-圈」：宽高恒等（直径 = 2 × R），设备卡片中心落在圆周上。
-    // R 取水平与垂直可用空间的较小值，避免轨道被压扁成椭圆；顶部让出状态条，底部让出分页/空圈文案。
-    const halfW = empty ? (nodeW * 0.54) / 2 : nodeW / 2;
-    const halfH = empty ? (nodeH * 0.64) / 2 : nodeH / 2;
-    const topLimit = 56;
-    const bottomReserve = empty ? (localNetworkBlocked() ? 156 : 92) : totalPages > 1 ? 56 : 10;
-    const cy = topLimit + (h - topLimit - bottomReserve) / 2;
-    const availX = w / 2 - 14 - halfW;
-    const availY = (h - topLimit - bottomReserve) / 2 - halfH;
-    const radius = Math.max(24, Math.min(availX, availY));
-    const ringSize = Math.round(2 * radius);
-    stage.style.setProperty('--ring', `${ringSize}px`);
+    // 正圆 Send-圈：直径取水平与垂直可用空间的较小值，尽量占满舞台并保持完整正圆。
+    // 空圈时在底部预留提示文案的高度，其余情况圆圈铺满，分页胶囊悬浮在圆内底部。
+    const marginX = w < 640 ? 10 : 16;
+    const topPad = w < 640 ? 8 : 12;
+    const bottomReserve = empty ? (blocked ? 150 : 94) : 0;
+    const bottomPad = w < 640 ? 8 : 12;
+    const ringSize = Math.max(120, Math.min(w - marginX * 2, h - topPad - bottomReserve - bottomPad));
+    const radius = ringSize / 2;
+    const cy = topPad + (h - topPad - bottomReserve) / 2;
+    stage.style.setProperty('--ring', `${Math.round(ringSize)}px`);
     stage.style.setProperty('--ring-cy', `${cy.toFixed(1)}px`);
 
+    const rel = BUBBLE_REL[Math.min(6, total)] || BUBBLE_REL[6];
+    const dia = radius * rel.dia;
+    const selfDia = empty ? radius * 0.46 : dia * 1.03;
+    const ghostDia = empty ? radius * rel.ghost : 0;
+    const icon = Math.max(16, Math.round(dia * 0.22));
+    const nameSize = Math.max(10, Math.min(16, dia * 0.115));
+    const statusSize = Math.max(9.5, Math.min(12.5, dia * 0.086));
+    stage.style.setProperty('--node-dia', `${Math.round(dia)}px`);
+    stage.style.setProperty('--node-dia-self', `${Math.round(selfDia)}px`);
+    stage.style.setProperty('--node-icon', `${icon}px`);
+    stage.style.setProperty('--node-name-size', `${nameSize.toFixed(1)}px`);
+    stage.style.setProperty('--node-status-size', `${statusSize.toFixed(1)}px`);
+    stage.style.setProperty('--ghost-dia', `${Math.round(ghostDia)}px`);
+
+    const orbitR = radius * rel.orbit;
     const visible = new Set();
     const selfRefs = bubbleEls.get(state.self.id);
     if (selfRefs) {
       selfRefs.slot.style.transform = 'translate(0px, 0px)';
       visible.add(state.self.id);
     }
+    const start = (BUBBLE_START[total] ?? -60) * (Math.PI / 180);
     pagePeers.forEach((p, i) => {
-      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / pagePeers.length;
-      const x = Math.cos(angle) * radius;
-      const y = Math.sin(angle) * radius;
+      const angle = start + (i * 2 * Math.PI) / total;
+      const x = Math.cos(angle) * orbitR;
+      const y = Math.sin(angle) * orbitR;
       const refs = bubbleEls.get(p.id);
       if (refs) {
         refs.slot.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -806,9 +842,8 @@
       if (!visible.has(id)) refs.slot.style.transform = 'translate(0px, 0px)';
     }
     ghostEls.forEach((g, i) => {
-      // 空圈时用斜向四个位置，避免被顶部状态条或底部文案遮挡
       const angle = -Math.PI * 0.75 + (i * 2 * Math.PI) / ghostEls.length;
-      g.style.transform = `translate(${(Math.cos(angle) * radius).toFixed(1)}px, ${(Math.sin(angle) * radius).toFixed(1)}px)`;
+      g.style.transform = `translate(${(Math.cos(angle) * orbitR).toFixed(1)}px, ${(Math.sin(angle) * orbitR).toFixed(1)}px)`;
     });
   }
 
@@ -1269,7 +1304,7 @@
   }
 
   function maybeAutoOnboarding() {
-    if (onboardOpen || confirmState || !state) return;
+    if (onboardOpen || confirmState || updatePromptOpen || !state) return;
     if (state.incoming && state.incoming.length) return;
     if (onboardingSeen()) return;
     openOnboarding(0);
@@ -1327,6 +1362,8 @@
         /* ignore */
       }
     }
+    // 新手引导结束后，如果启动时已经发现新版本，再弹出升级询问
+    maybeUpdatePrompt();
   }
 
   function onboardGoto(delta) {
@@ -1342,11 +1379,199 @@
     if (btn && !btn.hidden) btn.focus({ preventScroll: true });
   }
 
+  // ------------------------------------------------------------ 升级询问弹窗
+  /** 把 release notes 的轻量 Markdown 安全渲染为 DOM（先转义，再处理标题/列表/加粗/行内代码） */
+  function renderNotes(md) {
+    const text = String(md || '').replace(/\r/g, '').trim();
+    if (!text) return '<p class="upd-p">本次更新带来稳定性改进与细节优化。</p>';
+    const inline = (s) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    const out = [];
+    let inList = false;
+    const closeList = () => {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+    };
+    for (const raw of text.split('\n')) {
+      const line = raw.trim();
+      if (!line) {
+        closeList();
+        continue;
+      }
+      const h = /^#{1,4}\s+(.*)$/.exec(line);
+      if (h) {
+        closeList();
+        out.push(`<p class="upd-h">${inline(h[1])}</p>`);
+        continue;
+      }
+      const li = /^[-*•]\s+(.*)$/.exec(line);
+      if (li) {
+        if (!inList) {
+          out.push('<ul class="upd-list">');
+          inList = true;
+        }
+        out.push(`<li>${inline(li[1])}</li>`);
+        continue;
+      }
+      closeList();
+      out.push(`<p class="upd-p">${inline(line)}</p>`);
+    }
+    closeList();
+    return out.join('');
+  }
+
+  function updateTipText(u) {
+    const st = u.status;
+    const apkMode = u.mode === 'apk';
+    if (st === 'available') {
+      if (u.mode === 'portable') return '下载完成后自动替换当前程序并重启，无需安装或卸载，设置与记录都会保留。';
+      if (apkMode) return '在应用内下载 APK，完成后按系统提示覆盖安装，无需卸载旧版本，数据不受影响。';
+      if (IS_MOBILE && u.platform === 'android') return '下载 APK 后直接覆盖安装，无需卸载旧版本，数据不受影响。';
+      if (IS_MOBILE && u.platform === 'ios') return 'iOS 版为未签名安装包，请使用自签工具（如 AltStore / Sideloadly）安装新版。';
+      return '将前往 GitHub Releases 下载对应平台的安装包，安装后数据与设置保持不变。';
+    }
+    if (st === 'downloading') return apkMode ? '正在应用内下载 APK，可先继续使用，完成后点击「安装更新」。' : '正在后台下载更新，可先继续使用，完成后点击「重启并更新」即可。';
+    if (st === 'downloaded') {
+      if (apkMode) return '首次安装需要允许 Send King「安装未知应用」，按系统提示覆盖安装，数据不受影响。';
+      if (u.mode === 'portable') return '新版本已下载完成，重启后自动替换当前程序，无需手动安装。';
+      return '新版本已下载完成，重启即可完成安装。';
+    }
+    if (st === 'error') return u.error || '检查更新失败，请稍后重试。';
+    return '';
+  }
+
+  function renderUpdatePrompt() {
+    if (!state || !state.update) return;
+    const u = state.update;
+    const st = u.status || 'idle';
+    const p = Math.max(0, Math.min(100, Number(u.percent) || 0));
+    const ver = u.latestVersion ? `v${u.latestVersion}` : '';
+    const title = $('#update-title');
+    if (title) {
+      const t = ver ? `发现新版本 ${ver}` : '发现新版本';
+      if (title.textContent !== t) title.textContent = t;
+    }
+    const metaParts = [];
+    if (state.version) metaParts.push(`当前 v${state.version}`);
+    if (u.assetName) metaParts.push(u.assetName);
+    if (u.size) metaParts.push(fmtBytes(u.size));
+    const meta = $('#update-meta');
+    if (meta) {
+      const m = metaParts.join(' · ');
+      if (meta.textContent !== m) meta.textContent = m;
+    }
+    const notes = $('#update-notes');
+    if (notes) {
+      const key = `${u.latestVersion || ''}|${u.notes || ''}`;
+      if (key !== updateNotesKey) {
+        updateNotesKey = key;
+        notes.innerHTML = renderNotes(u.notes);
+        notes.scrollTop = 0;
+      }
+    }
+    const prog = $('#update-progress');
+    if (prog) prog.hidden = st !== 'downloading';
+    if (st === 'downloading') {
+      const wrap = $('#update-bar-wrap');
+      if (wrap) wrap.setAttribute('aria-valuenow', String(p));
+      const bar = $('#update-bar');
+      if (bar) bar.style.width = `${Math.max(2, p)}%`;
+      const pt = $('#update-progress-text');
+      if (pt) pt.textContent = `${p}%${u.size ? ` · ${fmtBytes(u.size)}` : ''}`;
+    }
+    const tip = $('#update-tip');
+    if (tip) {
+      const text = updateTipText(u);
+      if (tip.textContent !== text) tip.textContent = text;
+      tip.classList.toggle('is-error', st === 'error');
+    }
+    const primary = $('#update-primary');
+    const later = $('#update-later');
+    if (primary) {
+      const inApp = u.mode === 'portable' || u.mode === 'apk';
+      let label = '立即更新';
+      let disabled = false;
+      if (st === 'available') label = inApp ? '立即更新' : '前往下载';
+      else if (st === 'downloading') {
+        label = `下载中 ${p}%`;
+        disabled = true;
+      } else if (st === 'downloaded') label = u.mode === 'apk' ? '安装更新' : u.mode === 'portable' ? '重启并更新' : '重启并安装';
+      else if (st === 'error') label = '重新检查';
+      else if (st === 'checking') {
+        label = '检查中…';
+        disabled = true;
+      }
+      if (primary.textContent !== label) primary.textContent = label;
+      primary.disabled = disabled;
+    }
+    if (later) {
+      const l = st === 'downloading' ? '后台下载' : '稍后';
+      if (later.textContent !== l) later.textContent = l;
+    }
+  }
+
+  function maybeUpdatePrompt(force) {
+    if (!state || !state.update) return;
+    const u = state.update;
+    const eligible = u.status === 'available' || u.status === 'downloading' || u.status === 'downloaded';
+    if (!eligible) return;
+    const ver = u.latestVersion || '';
+    if (force) updateDismissedVersion = '';
+    if (updatePromptOpen) {
+      renderUpdatePrompt();
+      return;
+    }
+    if (!force && updateDismissedVersion === ver) return;
+    if (onboardOpen || confirmState || (state.incoming && state.incoming.length)) return;
+    updatePromptOpen = true;
+    updateReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    renderUpdatePrompt();
+    $('#update-scrim').hidden = false;
+    requestAnimationFrame(() => {
+      if (!updatePromptOpen) return;
+      const primary = $('#update-primary');
+      const target = primary && !primary.disabled ? primary : $('#update-later');
+      if (target) target.focus({ preventScroll: true });
+    });
+  }
+
+  function dismissUpdatePrompt() {
+    if (!updatePromptOpen) return;
+    updatePromptOpen = false;
+    if (state && state.update) updateDismissedVersion = state.update.latestVersion || '';
+    $('#update-scrim').hidden = true;
+    const back = updateReturnFocus;
+    updateReturnFocus = null;
+    if (back && document.contains(back)) {
+      try {
+        back.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function hideUpdatePromptForIncoming() {
+    if (!updatePromptOpen) return;
+    updatePromptOpen = false;
+    $('#update-scrim').hidden = true;
+    updateReturnFocus = null;
+  }
+
   // ---------------------------------------------------------- incoming dialog
   function renderIncoming() {
     const scrim = $('#scrim');
     const sheet = $('#incoming-sheet');
     const list = state.incoming;
+    // 接收确认优先于升级询问：先收起更新弹窗，等接收处理完再恢复显示
+    if (list.length && updatePromptOpen) hideUpdatePromptForIncoming();
     if (!list.length) {
       if (!scrim.hidden) {
         scrim.hidden = true;
@@ -1937,9 +2162,27 @@
           break;
         }
         const u = (res.data && res.data.update) || {};
-        if (u.status === 'available') showToast(`发现新版本 v${u.latestVersion}`, 'success');
-        else if (u.status === 'not-available') showToast('已是最新版本', 'info');
+        if (state && u && u.status) state.update = u;
+        if (u.status === 'available') {
+          // 手动检查发现新版本：同样用带更新说明的弹窗询问是否升级
+          maybeUpdatePrompt(true);
+        } else if (u.status === 'not-available') showToast('已是最新版本', 'info');
         else if (u.status === 'error') showToast(u.error || '检查更新失败', 'error');
+        break;
+      }
+      case 'update-later': {
+        dismissUpdatePrompt();
+        break;
+      }
+      case 'update-primary': {
+        const u = (state && state.update) || {};
+        if (u.status === 'available') {
+          await act('download-update', el);
+        } else if (u.status === 'downloaded') {
+          await act('install-update', el);
+        } else if (u.status === 'error') {
+          await act('check-update', el);
+        }
         break;
       }
       case 'download-update': {
@@ -1947,9 +2190,12 @@
         if (u.mode === 'portable' || u.mode === 'apk') {
           const res = await api('POST', '/api/update/download');
           if (!res.ok) await toastError(res);
-          else if (u.mode === 'portable') showToast('已开始下载更新，完成后可一键重启更新', 'info');
-          else if (u.mode === 'apk') showToast('已开始下载更新，完成后点击「安装更新」', 'info');
-          else showToast('已开始下载更新，下载完成后可一键重启安装', 'info');
+          // 升级询问弹窗内已有进度与提示，不再叠加底部 toast；设置页手动下载仍保留提示
+          else if (!updatePromptOpen) {
+            if (u.mode === 'portable') showToast('已开始下载更新，完成后可一键重启更新', 'info');
+            else if (u.mode === 'apk') showToast('已开始下载更新，完成后点击「安装更新」', 'info');
+            else showToast('已开始下载更新，下载完成后可一键重启安装', 'info');
+          }
         } else {
           const url = IS_MOBILE && u.platform === 'android' && u.downloadUrl ? u.downloadUrl : u.releaseUrl || u.downloadUrl;
           if (url) await openExternal(url);
@@ -2175,7 +2421,17 @@
       }
       return;
     }
-    // 2) 接收确认弹窗（层级高于新手引导）
+    // 2) 升级询问弹窗
+    if (updatePromptOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        dismissUpdatePrompt();
+      } else if (e.key === 'Tab') {
+        trapFocus($('#update-sheet'), e);
+      }
+      return;
+    }
+    // 3) 接收确认弹窗（层级高于新手引导）
     if (state && state.incoming.length) {
       if (e.key === 'Escape') {
         const inc = state.incoming[0];

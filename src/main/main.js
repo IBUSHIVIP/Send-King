@@ -15,9 +15,9 @@ const { UpdateManager } = require('./updater');
 // 界面与节点 API 只在本机回环通信；系统代理 / VPN 客户端不应拦截这些请求，
 // 否则「开了梯子」时窗口打不开或设备间传文件失败。局域网点对点调用走 node:http 直连。
 app.commandLine.appendSwitch('no-proxy-server');
-// 轻量化：GPU 线程并入主进程，省掉一个独立 GPU 进程（任务管理器中 4 → 3 个进程）；
-// 本应用只有少量 CSS 动画，不需要独立 GPU 进程的开销。
-app.commandLine.appendSwitch('in-process-gpu');
+// 注意：不要启用 --in-process-gpu。v1.3.0 曾用它把进程从 4 个减到 3 个，但在 Windows
+// 真机桌面上会导致 Chromium 合成异常：页面 DOM 正常、离屏截图正常，实际窗口却整片白屏。
+// 原生 GPU 进程是 Electron 多进程架构的正常组成，稳定性优先。
 
 let win = null;
 let sk = null;
@@ -232,19 +232,16 @@ async function boot() {
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   await createMainWindow(port);
 
-  // 打包版启动后静默检查一次更新；发现新版本时提示到「设置」里更新
+  // 打包版启动后自动检查一次更新：结果通过 SSE 推给渲染层，发现新版本会弹出带更新说明的
+  // 升级询问弹窗；检查失败保持静默，不打断使用。
   if (app.isPackaged) {
     setTimeout(async () => {
       try {
-        const before = updater.getState().status;
-        const st = await updater.check();
-        if (before !== 'available' && st && st.status === 'available' && st.latestVersion) {
-          sk.notify('info', `发现新版本 ${st.latestVersion}，可在「设置」中更新`);
-        }
+        await updater.check();
       } catch {
         /* 静默失败，不打扰用户 */
       }
-    }, 4000);
+    }, 1500);
   }
 }
 

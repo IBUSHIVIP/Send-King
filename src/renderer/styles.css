@@ -49,28 +49,30 @@
   --glass-border: rgba(255, 255, 255, 0.6);
   --glass-highlight: rgba(255, 255, 255, 0.7);
 
-  --stage-bg: radial-gradient(circle at 50% 42%, #ffffff 0%, #f5f9ff 42%, #e9f1ff 74%, #f4f8ff 100%);
+  --stage-bg: radial-gradient(circle at 50% 42%, #ffffff 0%, #f4f9ff 52%, #e8f1ff 100%);
   --stage-border: rgba(60, 60, 67, 0.08);
-  --stage-dots: rgba(0, 122, 255, 0.12);
-  --stage-ring: rgba(0, 122, 255, 0.36);
-  --stage-ring-glow: rgba(0, 122, 255, 0.07);
+  --stage-dots: rgba(0, 122, 255, 0.14);
+  --stage-ring: #3f7fe8;
+  --stage-ring-glow: rgba(0, 122, 255, 0.12);
+  --ring-fill: radial-gradient(circle at 50% 34%, #f2f8ff 0%, #e0edff 52%, #cfe2ff 100%);
+  --ring-svg-fill: #e2eeff;
   --stage-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 16px 40px rgba(31, 61, 122, 0.08);
-  --stage-status-bg: rgba(255, 255, 255, 0.88);
+  --stage-status-bg: rgba(255, 255, 255, 0.84);
 
-  /* Send-圈 设备卡片（圆角矩形 + 蓝色图标徽章） */
-  --node-bg: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
-  --node-bg-solid: #ffffff;
-  --node-border: rgba(60, 60, 67, 0.12);
-  --node-shadow: 0 10px 24px rgba(31, 61, 122, 0.12), 0 2px 6px rgba(31, 61, 122, 0.06), inset 0 1px 0 #ffffff;
-  --node-shadow-hover: 0 16px 30px rgba(31, 61, 122, 0.17), 0 4px 10px rgba(31, 61, 122, 0.09), inset 0 1px 0 #ffffff;
-  --node-name: #1d1d1f;
-  --node-status: #55555d;
-  --node-icon-bg: linear-gradient(180deg, #eef5ff 0%, #e1edff 100%);
-  --node-icon-fg: #0062ce;
-  --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(31, 61, 122, 0.08);
-  --node-self-bg: linear-gradient(180deg, #ffffff 0%, #eff5ff 100%);
+  /* Send-圈 设备气泡（蓝色圆形气泡 + 白色图标与文字，参考路由器组网设备视图） */
+  --node-bg: linear-gradient(155deg, #2d6de6 0%, #235bcf 55%, #1a45a8 100%);
+  --node-bg-solid: #2a66df;
+  --node-border: rgba(255, 255, 255, 0.3);
+  --node-shadow: 0 10px 22px rgba(23, 70, 170, 0.28), 0 2px 6px rgba(23, 70, 170, 0.18), inset 0 2px 10px rgba(255, 255, 255, 0.26);
+  --node-shadow-hover: 0 14px 28px rgba(23, 70, 170, 0.36), 0 4px 10px rgba(23, 70, 170, 0.22), inset 0 2px 10px rgba(255, 255, 255, 0.32);
+  --node-name: #ffffff;
+  --node-status: #f3f7ff;
+  --node-icon-bg: rgba(255, 255, 255, 0.18);
+  --node-icon-fg: #ffffff;
+  --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  --node-self-bg: linear-gradient(155deg, #2a6ae4 0%, #1e54c6 55%, #16409e 100%);
   --node-ring-gap: #ffffff;
-  --node-ring-color: #007aff;
+  --node-ring-color: #2f6fe4;
   --node-badge-bg: #ffffff;
   --ring-track: rgba(120, 120, 128, 0.22);
 
@@ -152,24 +154,26 @@
     --glass-highlight: rgba(255, 255, 255, 0.12);
     --stage-bg: radial-gradient(circle at 50% 42%, #1a2f52 0%, #101f3a 44%, #0a1221 78%, #0b0f18 100%);
     --stage-border: rgba(255, 255, 255, 0.08);
-    --stage-dots: rgba(120, 170, 255, 0.16);
-    --stage-ring: rgba(100, 166, 255, 0.42);
-    --stage-ring-glow: rgba(10, 132, 255, 0.1);
+    --stage-dots: rgba(140, 180, 255, 0.2);
+    --stage-ring: rgba(110, 172, 255, 0.72);
+    --stage-ring-glow: rgba(10, 132, 255, 0.16);
+    --ring-fill: radial-gradient(circle at 50% 34%, #22395f 0%, #16294a 52%, #101f3a 100%);
+    --ring-svg-fill: #1c3052;
     --stage-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 44px rgba(0, 0, 0, 0.35);
-    --stage-status-bg: rgba(28, 28, 30, 0.88);
-    --node-bg: linear-gradient(180deg, #272c37 0%, #1b2029 100%);
-    --node-bg-solid: #1e232d;
-    --node-border: rgba(255, 255, 255, 0.1);
-    --node-shadow: 0 12px 26px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    --node-shadow-hover: 0 16px 34px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    --stage-status-bg: rgba(18, 26, 42, 0.82);
+    --node-bg: linear-gradient(155deg, #2f6fdd 0%, #2256c2 55%, #183f96 100%);
+    --node-bg-solid: #2b67d8;
+    --node-border: rgba(255, 255, 255, 0.22);
+    --node-shadow: 0 12px 26px rgba(0, 0, 0, 0.46), 0 2px 6px rgba(0, 0, 0, 0.32), inset 0 2px 10px rgba(255, 255, 255, 0.2);
+    --node-shadow-hover: 0 16px 32px rgba(0, 0, 0, 0.54), 0 4px 10px rgba(0, 0, 0, 0.36), inset 0 2px 10px rgba(255, 255, 255, 0.26);
     --node-name: #ffffff;
-    --node-status: rgba(235, 235, 245, 0.7);
-    --node-icon-bg: linear-gradient(180deg, rgba(10, 132, 255, 0.3) 0%, rgba(10, 132, 255, 0.16) 100%);
-    --node-icon-fg: #9cc9ff;
-    --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.25);
-    --node-self-bg: linear-gradient(180deg, #28354d 0%, #1c273c 100%);
-    --node-ring-gap: #121722;
-    --node-ring-color: #0a84ff;
+    --node-status: #f3f7ff;
+    --node-icon-bg: rgba(255, 255, 255, 0.18);
+    --node-icon-fg: #ffffff;
+    --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    --node-self-bg: linear-gradient(155deg, #2d68d4 0%, #1f4fb6 55%, #163b8a 100%);
+    --node-ring-gap: #101f3a;
+    --node-ring-color: #6aa8ff;
     --node-badge-bg: #2c2c2e;
     --ring-track: rgba(235, 235, 245, 0.22);
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
@@ -286,25 +290,27 @@
   --glass-border: rgba(255, 255, 255, 0.65);
   --glass-highlight: rgba(255, 255, 255, 0.75);
 
-  --stage-bg: radial-gradient(circle at 50% 42%, #ffffff 0%, #effaf5 40%, #dbf3ea 74%, #eef9f4 100%);
+  --stage-bg: radial-gradient(circle at 50% 42%, #ffffff 0%, #f1fbf7 50%, #e1f5ee 100%);
   --stage-border: rgba(15, 60, 48, 0.08);
   --stage-dots: rgba(15, 157, 122, 0.16);
-  --stage-ring: rgba(15, 157, 122, 0.4);
-  --stage-ring-glow: rgba(15, 157, 122, 0.08);
+  --stage-ring: #17977a;
+  --stage-ring-glow: rgba(15, 157, 122, 0.14);
+  --ring-fill: radial-gradient(circle at 50% 34%, #f4fdf9 0%, #dcf5eb 52%, #c3ecdc 100%);
+  --ring-svg-fill: #dff5ec;
   --stage-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 16px 40px rgba(10, 90, 70, 0.1);
-  --stage-status-bg: rgba(255, 255, 255, 0.9);
+  --stage-status-bg: rgba(255, 255, 255, 0.86);
 
-  --node-bg: linear-gradient(180deg, #ffffff 0%, #f4fbf8 100%);
-  --node-bg-solid: #ffffff;
-  --node-border: rgba(15, 60, 48, 0.12);
-  --node-shadow: 0 10px 24px rgba(10, 90, 70, 0.12), 0 2px 6px rgba(10, 90, 70, 0.06), inset 0 1px 0 #ffffff;
-  --node-shadow-hover: 0 16px 30px rgba(10, 90, 70, 0.17), 0 4px 10px rgba(10, 90, 70, 0.09), inset 0 1px 0 #ffffff;
-  --node-name: #102a22;
-  --node-status: #3f5a52;
-  --node-icon-bg: linear-gradient(180deg, #e6faf2 0%, #d2f3e6 100%);
-  --node-icon-fg: #0a6b55;
-  --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(10, 90, 70, 0.08);
-  --node-self-bg: linear-gradient(180deg, #ffffff 0%, #e9faf3 100%);
+  --node-bg: linear-gradient(155deg, #0e846a 0%, #0b6e59 55%, #085443 100%);
+  --node-bg-solid: #0c7d62;
+  --node-border: rgba(255, 255, 255, 0.3);
+  --node-shadow: 0 10px 22px rgba(8, 82, 64, 0.26), 0 2px 6px rgba(8, 82, 64, 0.16), inset 0 2px 10px rgba(255, 255, 255, 0.24);
+  --node-shadow-hover: 0 14px 28px rgba(8, 82, 64, 0.34), 0 4px 10px rgba(8, 82, 64, 0.2), inset 0 2px 10px rgba(255, 255, 255, 0.3);
+  --node-name: #ffffff;
+  --node-status: #f2fbf7;
+  --node-icon-bg: rgba(255, 255, 255, 0.18);
+  --node-icon-fg: #ffffff;
+  --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --node-self-bg: linear-gradient(155deg, #0d8168 0%, #0a6652 55%, #074d3e 100%);
   --node-ring-gap: #ffffff;
   --node-ring-color: #0f9d7a;
   --node-badge-bg: #ffffff;
@@ -669,10 +675,14 @@ button, input { font-family: inherit; color: inherit; }
 
 /* ============================== Send-圈 视图 ============================== */
 .stage {
-  --node-w: 144px;
-  --node-h: 88px;
   --ring: 480px;
   --ring-cy: 50%;
+  --node-dia: 132px;
+  --node-dia-self: 138px;
+  --node-icon: 28px;
+  --node-name-size: 0.875rem;
+  --node-status-size: 0.75rem;
+  --ghost-dia: 80px;
   position: relative;
   height: clamp(420px, 58vh, 540px);
   border-radius: var(--radius-xl);
@@ -682,7 +692,23 @@ button, input { font-family: inherit; color: inherit; }
   box-shadow: var(--stage-shadow);
 }
 .stage::before {
-  /* 圈内点阵纹理（正圆区域） */
+  /* Send-圈 的实体圆面：淡蓝渐变填充 + 蓝色描边，宽高恒等保证是完整正圆 */
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: var(--ring-cy, 50%);
+  width: var(--ring);
+  height: var(--ring);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--ring-fill);
+  border: 2px solid var(--stage-ring);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 18px 36px rgba(255, 255, 255, 0.55), 0 14px 34px var(--stage-ring-glow);
+  pointer-events: none;
+  transition: width var(--dur-slow) var(--ease-sheet), height var(--dur-slow) var(--ease-sheet), top var(--dur-slow) var(--ease-sheet);
+}
+.stage::after {
+  /* 圈内细点阵纹理：正圆区域，边缘柔和淡出 */
   content: "";
   position: absolute;
   left: 50%;
@@ -693,24 +719,9 @@ button, input { font-family: inherit; color: inherit; }
   border-radius: 50%;
   background-image: radial-gradient(var(--stage-dots) 1.3px, transparent 1.4px);
   background-size: 19px 19px;
-  -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 82%, transparent 100%);
-  opacity: 0.9;
-  pointer-events: none;
-  transition: width var(--dur-slow) var(--ease-sheet), height var(--dur-slow) var(--ease-sheet), top var(--dur-slow) var(--ease-sheet);
-}
-.stage::after {
-  /* Send-圈 的边界环：宽高恒等，保证是完整正圆；设备卡片浮在环上 */
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: var(--ring-cy, 50%);
-  width: var(--ring);
-  height: var(--ring);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 1.5px solid var(--stage-ring);
-  box-shadow: inset 0 0 40px var(--stage-ring-glow);
+  -webkit-mask-image: radial-gradient(closest-side, #000 86%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 86%, transparent 100%);
+  opacity: 0.95;
   pointer-events: none;
   transition: width var(--dur-slow) var(--ease-sheet), height var(--dur-slow) var(--ease-sheet), top var(--dur-slow) var(--ease-sheet);
 }
@@ -720,13 +731,13 @@ button, input { font-family: inherit; color: inherit; }
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 3;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   max-width: calc(100% - 28px);
-  padding: 6px 12px;
-  border-radius: 10px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
   background: var(--stage-status-bg);
   border: 0.5px solid var(--stage-border);
   color: var(--label-2);
@@ -735,14 +746,16 @@ button, input { font-family: inherit; color: inherit; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 8px rgba(31, 61, 122, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 .stage-status svg { width: 15px; height: 15px; color: var(--accent-text); flex-shrink: 0; }
 .stage-status strong { color: var(--label); font-weight: 600; }
 
 .orbit { position: absolute; inset: 0; z-index: 2; }
 
-/* 设备卡片槽：以圈心为原点，translate 由 JS 计算，设备卡片沿正圆轨道均匀分布 */
+/* 设备气泡槽：以圈心为原点，translate 由 JS 按正圆半径计算 */
 .bubble-slot {
   position: absolute;
   left: 50%;
@@ -754,23 +767,25 @@ button, input { font-family: inherit; color: inherit; }
 }
 .bubble-slot[hidden] { display: none !important; }
 
+/* 设备气泡：圆形蓝色渐变气泡，图标在上、名称居中、状态在下 */
 .bubble {
   position: absolute;
   left: 0;
   top: 0;
-  width: var(--node-w);
-  height: var(--node-h);
+  width: var(--node-dia);
+  height: var(--node-dia);
   transform: translate(-50%, -50%);
-  border-radius: 22px;
+  border-radius: 50%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 9px;
-  padding: 12px 10px 14px 11px;
+  justify-content: center;
+  gap: 2px;
+  padding: 10% 12%;
   color: var(--node-name);
-  text-align: left;
+  text-align: center;
   background: var(--node-bg);
-  border: 0.5px solid var(--node-border);
+  border: 1px solid var(--node-border);
   box-shadow: var(--node-shadow);
   user-select: none;
   transition: transform var(--dur-base) var(--ease-sheet), box-shadow var(--dur-base) var(--ease-out),
@@ -778,41 +793,38 @@ button, input { font-family: inherit; color: inherit; }
   z-index: 1;
 }
 .bubble--self {
+  width: var(--node-dia-self);
+  height: var(--node-dia-self);
   background: var(--node-self-bg);
-  border-color: transparent;
-  box-shadow: 0 0 0 2px var(--node-ring-gap), 0 0 0 4px var(--node-ring-color), var(--node-shadow);
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.94), 0 0 0 5.5px var(--node-ring-color), var(--node-shadow);
 }
 .bubble-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: var(--node-icon);
+  height: var(--node-icon);
+  border-radius: 50%;
   flex-shrink: 0;
   background: var(--node-icon-bg);
   color: var(--node-icon-fg);
   box-shadow: var(--node-icon-shadow);
 }
-.bubble-icon svg { width: 20px; height: 20px; }
-.bubble--self .bubble-icon {
-  background: var(--accent-fill);
-  color: #ffffff;
-  box-shadow: 0 4px 10px rgba(0, 113, 236, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-}
+.bubble-icon svg { width: 62%; height: 62%; }
 .bubble-main {
-  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  align-items: center;
+  gap: 1px;
 }
 .bubble-name {
   max-width: 100%;
-  font-size: var(--text-subhead);
-  line-height: 18px;
-  font-weight: 600;
+  font-size: var(--node-name-size);
+  line-height: 1.22;
+  font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--node-name);
   display: -webkit-box;
@@ -820,25 +832,27 @@ button, input { font-family: inherit; color: inherit; }
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+  word-break: break-word;
+  text-shadow: 0 1px 2px rgba(10, 30, 90, 0.18);
 }
 .bubble-status {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 4px;
   max-width: 100%;
   min-width: 0;
-  font-size: var(--text-caption-1);
-  line-height: 15px;
+  font-size: var(--node-status-size);
+  line-height: 1.25;
   font-weight: 500;
   color: var(--node-status);
 }
 .bubble-status-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.85;
+  opacity: 0.78;
   flex-shrink: 0;
 }
 .bubble-status-text {
@@ -847,125 +861,101 @@ button, input { font-family: inherit; color: inherit; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 进度环：沿气泡外缘的弧形进度，--p 为 0~1 进度 */
 .bubble-progress {
   position: absolute;
-  left: 11px;
-  right: 11px;
-  bottom: 7px;
-  height: 4px;
-  border-radius: 2px;
-  background: transparent;
-  overflow: hidden;
+  inset: -6px;
+  border-radius: 50%;
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
   pointer-events: none;
-}
-.bubble-progress > i {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 2px;
-  background: currentColor;
-  transform-origin: left center;
-  transform: scaleX(var(--p, 0));
-  transition: transform 0.32s var(--ease-out);
+  background: conic-gradient(currentColor calc(var(--p, 0) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  transition: opacity var(--dur-fast) var(--ease-out);
+  z-index: 2;
 }
 .bubble-slot.is-preparing .bubble-progress,
 .bubble-slot.is-sending .bubble-progress,
 .bubble-slot.is-receiving .bubble-progress { opacity: 1; }
-.bubble-slot.is-preparing .bubble-progress { background: color-mix(in srgb, var(--orange) 22%, transparent); color: var(--orange); }
-.bubble-slot.is-sending .bubble-progress { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
-.bubble-slot.is-receiving .bubble-progress { background: color-mix(in srgb, var(--green) 22%, transparent); color: var(--green); }
+.bubble-slot.is-preparing .bubble-progress { color: var(--orange); }
+.bubble-slot.is-sending .bubble-progress { color: var(--accent); }
+.bubble-slot.is-receiving .bubble-progress { color: var(--green); }
 
 .bubble-self-tag {
   position: absolute;
   top: -9px;
-  left: 10px;
+  left: 50%;
+  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 7px;
-  border-radius: 7px;
-  background: var(--accent-fill);
-  color: #ffffff;
-  font-size: var(--text-caption-2);
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
+  color: color-mix(in srgb, var(--accent-fill) 68%, #000000 32%);
+  font-size: var(--node-status-size);
   line-height: 1;
-  font-weight: 600;
-  box-shadow: 0 0 0 2px var(--node-ring-gap), 0 2px 6px rgba(0, 0, 0, 0.16);
-  z-index: 2;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 45, 110, 0.22), 0 0 0 0.5px rgba(15, 45, 110, 0.08);
+  z-index: 3;
 }
 .bubble-badge {
   position: absolute;
-  right: -6px;
-  top: -6px;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 8px;
+  right: 2%;
+  top: 2%;
+  min-width: clamp(18px, calc(var(--node-dia) * 0.22), 26px);
+  height: clamp(18px, calc(var(--node-dia) * 0.22), 26px);
+  padding: 0 5px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--node-badge-bg);
   color: var(--gold-text);
-  font-size: var(--text-caption-1);
+  font-size: var(--node-status-size);
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
   border: 1px solid var(--node-border);
-  z-index: 2;
+  z-index: 3;
 }
 .bubble-badge[hidden] { display: none; }
 .bubble-check {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
+  right: 0;
+  bottom: 0;
+  width: clamp(18px, calc(var(--node-dia) * 0.24), 28px);
+  height: clamp(18px, calc(var(--node-dia) * 0.24), 28px);
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--accent-fill);
   color: #ffffff;
-  box-shadow: 0 0 0 2px var(--node-bg-solid), 0 3px 8px rgba(0, 0, 0, 0.18);
-  z-index: 2;
+  border: 2.5px solid var(--node-ring-gap);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+  z-index: 3;
 }
-.bubble-check svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.bubble-check svg { width: 56%; height: 56%; stroke-width: 2.6; }
 .bubble-check[hidden] { display: none; }
 
-/* 阶段较矮时（底部面板展开）自动切换为紧凑卡片，JS 按同一组令牌计算轨道半径 */
-.stage.is-compact { --node-w: 116px; --node-h: 68px; }
-.stage.is-compact .bubble { padding: 7px 8px 10px 8px; gap: 6px; border-radius: 18px; }
-.stage.is-compact .bubble-icon { width: 26px; height: 26px; border-radius: 9px; }
-.stage.is-compact .bubble-icon svg { width: 15px; height: 15px; }
-.stage.is-compact .bubble-name { font-size: 0.75rem; line-height: 15px; }
-.stage.is-compact .bubble-status { font-size: var(--text-caption-2); line-height: 13px; gap: 3px; }
-.stage.is-compact .bubble-status-dot { width: 5px; height: 5px; }
-.stage.is-compact .bubble-progress { left: 8px; right: 8px; bottom: 5px; height: 3px; }
-.stage.is-compact .bubble-self-tag { top: -8px; left: 8px; height: 17px; padding: 0 6px; }
-.stage.is-compact .bubble-badge { top: -7px; right: -6px; min-width: 20px; height: 20px; font-size: 11px; border-radius: 7px; }
-.stage.is-compact .bubble-check { width: 20px; height: 20px; right: -5px; bottom: -5px; border-radius: 7px; }
-.stage.is-compact .bubble-check svg { width: 12px; height: 12px; }
-
-/* 状态：圆角描边 + 状态文字 + 进度条共同表达，不依赖颜色单一通道 */
-.bubble-slot.is-preparing .bubble-status { color: var(--gold-text); }
-.bubble-slot.is-sending .bubble-status { color: var(--accent-text); }
-.bubble-slot.is-receiving .bubble-status,
-.bubble-slot.is-done .bubble-status { color: var(--green-text); }
-.bubble-slot.is-preparing .bubble { box-shadow: 0 0 0 2px var(--node-ring-gap), 0 0 0 4px rgba(255, 149, 0, 0.6), var(--node-shadow); }
-.bubble-slot.is-sending .bubble { box-shadow: 0 0 0 2px var(--node-ring-gap), 0 0 0 4px rgba(0, 122, 255, 0.6), var(--node-shadow); }
+/* 状态：白色间隔 + 状态色外环 + 文字 + 进度弧，不依赖单一颜色通道 */
+.bubble-slot.is-preparing .bubble { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.94), 0 0 0 6px #e08600, var(--node-shadow); }
+.bubble-slot.is-sending .bubble { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.94), 0 0 0 6px var(--accent), var(--node-shadow); }
 .bubble-slot.is-receiving .bubble,
-.bubble-slot.is-done .bubble { box-shadow: 0 0 0 2px var(--node-ring-gap), 0 0 0 4px rgba(52, 199, 89, 0.62), var(--node-shadow); }
-.bubble-slot.is-queued .bubble { opacity: 0.84; }
+.bubble-slot.is-done .bubble { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.94), 0 0 0 6px var(--green), var(--node-shadow); }
+.bubble-slot.is-queued .bubble { opacity: 0.86; }
 .bubble-slot.is-selectable .bubble { cursor: pointer; }
 .bubble-slot.is-selectable .bubble:hover {
-  transform: translate(-50%, -50%) translateY(-2px) scale(1.03);
-  box-shadow: 0 0 0 2px var(--node-ring-gap), 0 0 0 4px rgba(0, 122, 255, 0.48), var(--node-shadow-hover);
+  transform: translate(-50%, -50%) scale(1.045);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.96), 0 0 0 6px var(--node-ring-color), var(--node-shadow-hover);
 }
 .bubble-slot.is-selected .bubble {
-  box-shadow: 0 0 0 2px var(--node-ring-gap), 0 0 0 4px var(--node-ring-color), var(--node-shadow-hover);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.98), 0 0 0 6.5px var(--node-ring-color), 0 0 0 11px color-mix(in srgb, var(--node-ring-color) 24%, transparent), var(--node-shadow-hover);
 }
 .bubble-slot:focus-visible { outline: none; }
-.bubble-slot.is-selectable:focus-visible .bubble { outline: 3px solid var(--accent); outline-offset: 7px; }
+.bubble-slot.is-selectable:focus-visible .bubble { outline: 3px solid var(--accent); outline-offset: 8px; }
 
 .bubble-slot.is-new .bubble { animation: bubble-in 0.5s var(--ease-sheet) both; }
 .bubble-slot.is-new::after {
@@ -973,11 +963,11 @@ button, input { font-family: inherit; color: inherit; }
   position: absolute;
   left: 0;
   top: 0;
-  width: var(--node-w);
-  height: var(--node-h);
-  margin-left: calc(var(--node-w) / -2);
-  margin-top: calc(var(--node-h) / -2);
-  border-radius: 22px;
+  width: var(--node-dia);
+  height: var(--node-dia);
+  margin-left: calc(var(--node-dia) / -2);
+  margin-top: calc(var(--node-dia) / -2);
+  border-radius: 50%;
   border: 2px solid var(--accent);
   animation: ripple-out 1s var(--ease-out) both;
   pointer-events: none;
@@ -988,10 +978,10 @@ button, input { font-family: inherit; color: inherit; }
 }
 @keyframes ripple-out {
   from { transform: scale(0.96); opacity: 0.5; }
-  to { transform: scale(1.16); opacity: 0; }
+  to { transform: scale(1.18); opacity: 0; }
 }
 
-/* 空圈占位：虚线圆角矩形，呼应设备卡片 */
+/* 空圈占位：虚线圆形气泡，等待设备加入 */
 .ghost-slot {
   position: absolute;
   left: 50%;
@@ -1005,19 +995,19 @@ button, input { font-family: inherit; color: inherit; }
   position: absolute;
   left: 0;
   top: 0;
-  width: calc(var(--node-w) * 0.54);
-  height: calc(var(--node-h) * 0.64);
+  width: var(--ghost-dia);
+  height: var(--ghost-dia);
   transform: translate(-50%, -50%);
-  border-radius: 15px;
+  border-radius: 50%;
   border: 1.5px dashed var(--stage-ring);
-  background: var(--stage-ring-glow);
+  background: color-mix(in srgb, var(--stage-ring) 7%, transparent);
 }
 
 .stage-empty {
   position: absolute;
-  left: 22px;
-  right: 22px;
-  bottom: 14px;
+  left: 18px;
+  right: 18px;
+  bottom: 12px;
   z-index: 3;
   text-align: center;
   pointer-events: none;
@@ -1034,18 +1024,21 @@ button, input { font-family: inherit; color: inherit; }
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   padding: 3px;
-  border-radius: 14px;
+  border-radius: var(--radius-pill);
   background: var(--stage-status-bg);
   border: 0.5px solid var(--stage-border);
+  box-shadow: 0 2px 8px rgba(31, 61, 122, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 .pager-btn {
-  width: 44px;
-  height: 40px;
+  width: 34px;
+  height: 32px;
   border: 0;
   background: none;
-  border-radius: 10px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1054,9 +1047,9 @@ button, input { font-family: inherit; color: inherit; }
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 .pager-btn:hover:not(:disabled) { background: var(--fill-2); }
-.pager-btn svg { width: 18px; height: 18px; }
+.pager-btn svg { width: 16px; height: 16px; }
 .pager-btn:disabled { opacity: 0.3; cursor: default; }
-.pager-label { min-width: 44px; text-align: center; font-size: var(--text-footnote); font-weight: 600; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.pager-label { min-width: 38px; text-align: center; font-size: var(--text-caption-1); font-weight: 600; color: var(--label-2); font-variant-numeric: tabular-nums; }
 
 .drop-hint {
   position: absolute;
@@ -1077,9 +1070,7 @@ button, input { font-family: inherit; color: inherit; }
 }
 .drop-hint svg { width: 32px; height: 32px; }
 .stage.is-dropping .drop-hint { display: flex; }
-.stage.is-dropping { box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.18); }
-
-/* ---------- 发送面板（Dock） ---------- */
+.stage.is-dropping { box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.18); }/* ---------- 发送面板（Dock） ---------- */
 .dock { margin-top: 14px; }
 .dock-card {
   background: var(--bg-cell);
@@ -1406,6 +1397,86 @@ button, input { font-family: inherit; color: inherit; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .confirm-actions .btn { min-height: 40px; padding: 0 18px; font-size: var(--text-subhead); }
 
+/* ---------- 升级询问弹窗（启动自动检查 / 手动检查发现新版本） ---------- */
+.update-scrim { z-index: 70; }
+.update-sheet {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: 88vh;
+  overflow: auto;
+  background: var(--bg-cell);
+  border-radius: var(--radius-xl);
+  padding: 24px 24px 20px;
+  box-shadow: var(--shadow-sheet);
+  animation: dialog-in 0.36s var(--ease-sheet) both;
+}
+.update-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--fill-2);
+  color: var(--label-2);
+}
+.update-close:hover { background: var(--fill); color: var(--label); }
+.update-head { display: flex; align-items: center; gap: 14px; padding-right: 36px; }
+.update-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.update-icon svg { width: 24px; height: 24px; }
+.update-head-copy { min-width: 0; }
+.update-kicker { display: inline-block; font-size: var(--text-caption-1); font-weight: 700; letter-spacing: 0.06em; color: var(--accent-text); }
+.update-title { margin: 2px 0 0; font-size: 1.25rem; line-height: 28px; font-weight: 700; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.update-meta { margin: 4px 0 0; font-size: var(--text-footnote); color: var(--label-2); line-height: 18px; overflow-wrap: anywhere; }
+.update-notes {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--separator) 55%, transparent);
+  max-height: 300px;
+  overflow: auto;
+  font-size: var(--text-subhead);
+  line-height: 22px;
+  color: var(--label);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--label-2) 45%, transparent) transparent;
+}
+.update-notes::-webkit-scrollbar { width: 6px; }
+.update-notes::-webkit-scrollbar-track { background: transparent; }
+.update-notes::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--label-2) 40%, transparent); border-radius: 3px; }
+.update-notes::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--label-2) 60%, transparent); }
+.update-notes .upd-h { margin: 12px 0 4px; font-size: var(--text-subhead); font-weight: 700; color: var(--label); }
+.update-notes .upd-h:first-child { margin-top: 0; }
+.update-notes .upd-p { margin: 6px 0; }
+.update-notes .upd-p:first-child { margin-top: 0; }
+.update-notes .upd-p:last-child { margin-bottom: 0; }
+.update-notes .upd-list { margin: 4px 0 8px; padding-left: 18px; }
+.update-notes .upd-list:last-child { margin-bottom: 0; }
+.update-notes .upd-list li { margin: 3px 0; }
+.update-notes code { font-family: var(--font-mono); font-size: 0.86em; padding: 1px 5px; border-radius: 5px; background: var(--fill-2); color: var(--label); }
+.update-notes strong { font-weight: 700; }
+.update-progress { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.update-progress[hidden] { display: none; }
+.update-progress .upd-bar { flex: 1; margin: 0; }
+.update-progress-text { font-size: var(--text-footnote); color: var(--label-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.update-tip { margin: 14px 0 0; font-size: var(--text-footnote); line-height: 19px; color: var(--label-2); }
+.update-tip.is-error { color: var(--red-text); }
+.update-tip:empty { display: none; }
+.update-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.update-actions .btn { min-height: 42px; padding: 0 20px; font-size: var(--text-callout); }
+
 /* ---------- 新手引导 ---------- */
 .onboard-scrim { z-index: 55; }
 .onboard-sheet {
@@ -1455,6 +1526,11 @@ button, input { font-family: inherit; color: inherit; }
 .ob-dot-soft { fill: var(--stage-dots); }
 .ob-node { fill: var(--bg-cell); stroke: var(--node-border); stroke-width: 1; }
 .ob-node-self { fill: var(--bg-cell); stroke: var(--accent); stroke-width: 2; }
+.ob-ring-fill { fill: var(--ring-svg-fill); stroke: var(--stage-ring); stroke-width: 2; }
+.ob-bubble { fill: var(--node-bg-solid); }
+.ob-bubble-self { fill: var(--node-bg-solid); stroke: rgba(255, 255, 255, 0.9); stroke-width: 2; }
+.ob-white-small { font-family: var(--font); font-size: 8px; font-weight: 700; fill: #ffffff; }
+.ob-white-small-2 { font-family: var(--font); font-size: 7px; font-weight: 500; fill: var(--node-status); }
 .ob-small { font-family: var(--font); font-size: 11px; font-weight: 600; fill: var(--label); }
 .ob-small-2 { font-family: var(--font); font-size: 10px; font-weight: 500; fill: var(--label-2); }
 
@@ -1654,28 +1730,25 @@ button, input { font-family: inherit; color: inherit; }
   .view-head { padding-top: 18px; }
 }
 
-@media (max-width: 760px) {
-  .stage { --node-w: 120px; --node-h: 80px; }
-  .stage.is-compact { --node-w: 108px; --node-h: 66px; }
-  .bubble { border-radius: 20px; }
-}
-
 @media (max-width: 640px) {
   .topbar-inner { padding: 8px 14px; }
-  .stage { height: min(56vh, 480px); min-height: 380px; border-radius: var(--radius-lg); }
-  .stage-status { top: 12px; font-size: var(--text-caption-1); padding: 5px 10px; }
+  .stage { height: min(58vh, 480px); min-height: 380px; border-radius: var(--radius-lg); }
+  .stage-status { top: 10px; font-size: var(--text-caption-1); padding: 5px 12px; }
   .dock-card { padding: 14px 16px; border-radius: 18px; }
   .mode-tabs { min-width: 0; width: 100%; }
   .prep-row { align-items: stretch; }
   .prep-row .mode-tabs { order: 2; }
   .dock-actions-row { order: 1; }
   .scrim { align-items: flex-end; padding: 0; }
-  .incoming-sheet, .confirm-sheet, .onboard-sheet {
+  .incoming-sheet, .confirm-sheet, .onboard-sheet, .update-sheet {
     width: 100%;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
     animation-name: sheet-up;
   }
+  .update-sheet { padding: 20px 18px calc(16px + env(safe-area-inset-bottom)); max-height: 90vh; }
+  .update-notes { max-height: 240px; }
+  .update-actions .btn { flex: 1; }
   .confirm-sheet { padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); }
   .onboard-sheet { padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 94vh; }
   .confirm-actions .btn { flex: 1; }
@@ -1698,15 +1771,8 @@ button, input { font-family: inherit; color: inherit; }
   .self-chip-name { font-size: var(--text-caption-1); }
   .nav-item { gap: 5px; padding: 0 6px; font-size: var(--text-footnote); }
   .nav-item svg { width: 17px; height: 17px; }
-  .stage { --node-w: 116px; --node-h: 72px; min-height: 380px; }
-  .stage.is-compact { --node-w: 108px; --node-h: 64px; }
-  .bubble { border-radius: 18px; gap: 6px; padding: 10px 8px 12px 8px; }
-  .bubble-icon { width: 30px; height: 30px; border-radius: 10px; }
-  .bubble-icon svg { width: 16px; height: 16px; }
-  .bubble-name { font-size: var(--text-footnote); line-height: 17px; }
-  .bubble-status { font-size: var(--text-caption-2); line-height: 14px; gap: 3px; }
-  .bubble-status-dot { width: 5px; height: 5px; }
-  .bubble-progress { left: 9px; right: 9px; bottom: 6px; height: 3px; }
+  .stage { min-height: 380px; }
+  .stage-empty-sub { font-size: var(--text-caption-1); line-height: 17px; }
   .t-large-title { font-size: 1.625rem; line-height: 32px; }
   .view-head-actions .btn span { display: none; }
   .view-head-actions .btn { padding: 0; width: 40px; min-height: 40px; }

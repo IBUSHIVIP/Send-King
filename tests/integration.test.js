@@ -677,9 +677,9 @@ test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确�
   assert.doesNotMatch(html, /class="sidebar|class="tabbar|id="sidebar-self-name"/);
   assert.doesNotMatch(js, /sidebar-self-name|bubble-ring|clearArmed/);
 
-  // 圆角矩形：设备卡片以圆角矩形呈现，不使用圆形进度环；文字层级不低于 11px
+  // v1.4.0 起设备节点改为圆形气泡（大圆内嵌圆形气泡）
   assert.match(css, /--radius-lg:\s*20px/);
-  assert.match(css, /\.bubble\s*\{[\s\S]*?border-radius:\s*22px/);
+  assert.match(css, /\.bubble\s*\{[\s\S]*?width:\s*var\(--node-dia\);\s*height:\s*var\(--node-dia\);[\s\S]*?border-radius:\s*50%/);
   assert.doesNotMatch(css, /--bubble\s*:/);
   assert.match(css, /--text-caption-2:\s*0\.6875rem/);
 
@@ -709,15 +709,23 @@ test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确�
   assert.match(js, /data-action="show-onboarding"/);
   assert.match(js, /trapFocus\(\$\('#onboard-sheet'\), e\)/);
 
-  // 正圆轨道：宽高同为 ringSize，半径由卡片尺寸令牌计算
-  assert.match(js, /const ringSize = Math\.round\(2 \* radius\)/);
+  // 正圆 Send-圈：宽高同为 ringSize，圆形气泡在圈内等比缩放排布
+  assert.match(js, /const ringSize = Math\.max\(120, Math\.min\(w - marginX \* 2, h - topPad - bottomReserve - bottomPad\)\)/);
+  assert.match(js, /const BUBBLE_REL = \{/);
+  assert.match(js, /const BUBBLE_START = \{ 1: -45, 2: -45, 3: -30, 4: -135, 5: -54, 6: -60 \}/);
+  assert.match(css, /\.stage::before\s*\{[\s\S]*?width:\s*var\(--ring\);\s*height:\s*var\(--ring\);\s*transform:\s*translate\(-50%, -50%\);\s*border-radius:\s*50%;\s*background:\s*var\(--ring-fill\)/);
   assert.match(css, /\.stage::after\s*\{[\s\S]*?width:\s*var\(--ring\);\s*height:\s*var\(--ring\);\s*transform:\s*translate\(-50%, -50%\);\s*border-radius:\s*50%/);
+  // 圈视图精简：移除重复的页头标题与引导入口（引导仍保留在设置 → 帮助）
+  assert.doesNotMatch(html, /id="circle-sub"/);
+  assert.doesNotMatch(html, /data-action="show-onboarding"/);
+  assert.match(js, /data-action="show-onboarding"/);
 
   // 新手引导 SVG 不得使用 CSS 渐变作为 fill（SVG fill 不支持渐变字符串，会渲染成黑色）
   assert.doesNotMatch(css, /\.ob-node[^{]*\{[^}]*fill:\s*var\(--node-/);
+  assert.doesNotMatch(css, /\.ob-ring-fill[^{]*\{[^}]*fill:\s*var\(--ring-fill\)/);
 });
 
-test('v1.2.8 + v1.3.0 截图验收：19 张截图与 README 更新齐全', () => {
+test('v1.2.8 + v1.3.0 + v1.4.0 截图验收：22 张截图与 README 更新齐全', () => {
   const root = path.join(__dirname, '..');
   const shots = [
     '00-onboarding-light.png',
@@ -739,6 +747,9 @@ test('v1.2.8 + v1.3.0 截图验收：19 张截图与 README 更新齐全', () =>
     '17-narrow-incoming.png',
     '18-confirm-dialog-light.png',
     '19-theme-fresh-light.png',
+    '20-update-prompt-light.png',
+    '21-update-downloading-light.png',
+    '22-update-prompt-dark.png',
   ];
   for (const name of shots) {
     const p = path.join(root, 'docs', 'screenshots', name);
@@ -746,7 +757,7 @@ test('v1.2.8 + v1.3.0 截图验收：19 张截图与 README 更新齐全', () =>
     assert.ok(fs.statSync(p).size > 15000, `screenshot too small ${name}`);
   }
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.ok(readme.includes('19 张'), 'README should mention 19 screenshots');
+  assert.ok(readme.includes('22 张'), 'README should mention 22 screenshots');
   assert.ok(readme.includes('一传多'), 'README should describe 一传多 / 指定设备');
   assert.ok(readme.includes('新手引导'), 'README should describe onboarding');
   assert.ok(!readme.includes('每页最多 8 台'), 'README should reflect 6 per page');
@@ -956,7 +967,7 @@ test('v1.3.0 主题预设：随系统 / 明亮 / 黑暗 / 清新，含服务端�
   }
 });
 
-test('v1.3.0 轻量化：零运行时依赖、移除 electron-updater、GPU 并入主进程、裁剪 dxcompiler.dll', async () => {
+test('v1.3.0 轻量化：零运行时依赖、移除 electron-updater、裁剪 dxcompiler.dll（v1.4.0 回退 in-process-gpu）', async () => {
   const root = path.join(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const lock = fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8');
@@ -977,8 +988,9 @@ test('v1.3.0 轻量化：零运行时依赖、移除 electron-updater、GPU 并�
   assert.equal(new UpdateManager({ currentVersion: '1.3.0', platform: 'android', apk: true, netFetch: async () => {} }).getState().mode, 'apk');
   assert.equal(new UpdateManager({ currentVersion: '1.3.0', platform: 'darwin', netFetch: async () => {} }).getState().mode, 'manual');
 
-  // GPU 进程内合并：4 个进程 → 3 个
-  assert.match(mainSrc, /app\.commandLine\.appendSwitch\('in-process-gpu'\)/);
+  // v1.4.0 回归：禁止启用 --in-process-gpu（v1.3.0 在 Windows 真机桌面导致整窗白屏）
+  assert.doesNotMatch(mainSrc, /appendSwitch\('in-process-gpu'\)/);
+  assert.match(mainSrc, /不要启用 --in-process-gpu/);
 
   // 打包钩子：win32 删除 dxcompiler.dll（约 24.6MB），其它平台不动
   assert.equal(pkg.build.afterPack, './scripts/after-pack.cjs');
@@ -996,4 +1008,54 @@ test('v1.3.0 轻量化：零运行时依赖、移除 electron-updater、GPU 并�
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('v1.4.0 启动自动检查更新弹窗、圆形气泡 Send-圈布局与几何约束', () => {
+  const root = path.join(__dirname, '..');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const mobileSrc = fs.readFileSync(path.join(root, 'src', 'mobile', 'node', 'index.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src', 'renderer', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+
+  // 启动自动检查：桌面打包版与移动端启动后都会自动 check，结果经 SSE 推进升级询问弹窗
+  assert.match(mainSrc, /if \(app\.isPackaged\) \{\s*setTimeout\(async \(\) => \{\s*try \{\s*await updater\.check\(\);/);
+  assert.doesNotMatch(mainSrc, /发现新版本 \$\{st\.latestVersion\}，可在「设置」中更新/);
+  assert.match(mobileSrc, /setTimeout\(async \(\) => \{\s*try \{\s*await sk\.updater\.check\(\);/);
+
+  // 升级询问弹窗：版本、大小、格式化更新说明、稍后 / 立即更新、进度条
+  assert.match(html, /id="update-scrim"/);
+  assert.match(html, /id="update-title"/);
+  assert.match(html, /id="update-meta"/);
+  assert.match(html, /id="update-notes"/);
+  assert.match(html, /id="update-progress"/);
+  assert.match(html, /data-action="update-later"/);
+  assert.match(html, /data-action="update-primary"/);
+  assert.match(js, /function renderNotes\(md\)/);
+  assert.match(js, /function renderUpdatePrompt\(\)/);
+  assert.match(js, /function maybeUpdatePrompt\(force\)/);
+  assert.match(js, /case 'update-later'/);
+  assert.match(js, /case 'update-primary'/);
+  assert.match(js, /trapFocus\(\$\('#update-sheet'\), e\)/);
+  assert.match(js, /maybeUpdatePrompt\(true\)/);
+  assert.match(js, /notes\.innerHTML = renderNotes\(u\.notes\)/);
+  assert.match(js, /\.replace\(\/&\/g, '&amp;'\)/);
+  assert.match(css, /\.update-scrim\s*\{\s*z-index:\s*70;/);
+  assert.match(css, /\.incoming-sheet, \.confirm-sheet, \.onboard-sheet, \.update-sheet/);
+
+  // 圆形气泡几何：相对大圆半径 R，自机居中、环绕设备不重叠、不越过圆圈边界
+  const relSrc = js.match(/const BUBBLE_REL = (\{[\s\S]*?\});/);
+  assert.ok(relSrc, 'BUBBLE_REL not found');
+  const rel = Function(`return (${relSrc[1]})`)();
+  for (let n = 1; n <= 6; n++) {
+    const { orbit, dia } = rel[n];
+    const selfDia = dia * 1.03;
+    assert.ok(orbit - (selfDia + dia) / 2 >= 0.05, `n=${n}: 本机与环绕气泡间距不足`);
+    assert.ok(orbit + dia / 2 <= 0.86, `n=${n}: 气泡超出圆圈安全边界`);
+    if (n >= 2) {
+      const chord = 2 * orbit * Math.sin(Math.PI / n);
+      assert.ok(chord > dia + 0.02, `n=${n}: 相邻气泡重叠`);
+    }
+  }
+  assert.ok(rel[0].orbit + rel[0].ghost / 2 <= 0.7, '空圈占位气泡应在圈内');
 });

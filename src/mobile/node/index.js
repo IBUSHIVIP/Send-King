@@ -49,6 +49,14 @@ async function main() {
   );
   const { port } = await sk.start();
   console.log(`[sendking] mobile node runtime ready: http://127.0.0.1:${port}`);
+  // 启动后自动检查更新；发现新版本时渲染层会弹出带更新说明的升级询问弹窗，失败保持静默
+  setTimeout(async () => {
+    try {
+      await sk.updater.check();
+    } catch {
+      /* 静默失败 */
+    }
+  }, 1500);
   // 兜底：移动端运行时不允许进程退出，保持事件循环常驻
   setInterval(() => {}, 1 << 30);
 }
