@@ -40,6 +40,8 @@ public class MainActivity extends BridgeActivity {
         registerUpdateBridge();
         // 先把系统识别到的真实 Wi-Fi / 以太网 IPv4 写入应用私有目录，供 Node 端发现逻辑兜底读取
         writeAndroidNetworkInfo();
+        // 同时写入系统真实设备名（设置里的设备名称优先，读不到时回退到厂商 + 型号）
+        writeAndroidDeviceInfo();
         ensureLocalNetworkPermission();
     }
 
@@ -47,6 +49,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         writeAndroidNetworkInfo();
+        writeAndroidDeviceInfo();
         // 用户从系统设置授权后返回时，通知界面重新绘制空圈提示
         notifyWebPermissionChanged();
     }
@@ -106,6 +109,77 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * 把系统真实设备名写入 files/device-info.json，供 Node 端首次启动和占位名迁移读取。
+     * Android 8+ 的 Settings.Global.DEVICE_NAME 是用户在系统设置里看到的设备名称；
+     * 部分 ROM 读取不到或为空时，回退到 Build.MANUFACTURER + Build.MODEL。
+     */
+    private void writeAndroidDeviceInfo() {
+        try {
+            String name = "";
+            try {
+                name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
+            } catch (Exception ignored) {
+                // 某些 ROM 限制读取时回退到型号
+            }
+            name = cleanDeviceName(name);
+            if (name.isEmpty() || isGenericDeviceName(name)) {
+                String model = cleanDeviceName(Build.MODEL);
+                String maker = cleanDeviceName(Build.MANUFACTURER);
+                if (!model.isEmpty()) {
+                    if (maker.isEmpty() || model.toLowerCase(Locale.ROOT).startsWith(maker.toLowerCase(Locale.ROOT))) {
+                        name = model;
+                    } else {
+                        name = maker + " " + model;
+                    }
+                }
+            }
+            if (name.isEmpty()) {
+                name = cleanDeviceName(Build.MODEL);
+            }
+            if (name.isEmpty()) {
+                name = "Android 手机";
+            }
+            File dir = getFilesDir();
+            File tmp = new File(dir, "device-info.json.tmp");
+            File outFile = new File(dir, "device-info.json");
+            String json = "{\"name\":\"" + jsonEscape(name) + "\",\"platform\":\"android\"}";
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(json.getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            if (!tmp.renameTo(outFile)) {
+                if (outFile.exists()) outFile.delete();
+                tmp.renameTo(outFile);
+            }
+        } catch (Exception ignored) {
+            // 写入失败时 Node 端会回退到默认设备名
+        }
+    }
+
+    private static String cleanDeviceName(String raw) {
+        if (raw == null) return "";
+        String s = raw.replaceAll("[\\p{Cntrl}<>:\"/\\\\|?*]", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        if (s.length() > 32) s = s.substring(0, 32).trim();
+        return s;
+    }
+
+    private static boolean isGenericDeviceName(String raw) {
+        String s = cleanDeviceName(raw).toLowerCase(Locale.ROOT);
+        return s.isEmpty()
+            || s.equals("我的手机")
+            || s.equals("我的设备")
+            || s.equals("未知设备")
+            || s.equals("localhost")
+            || s.equals("android")
+            || s.equals("iphone")
+            || s.equals("ipad");
+    }
+
     private static String prefixToNetmask(int prefix) {
         int p = Math.max(0, Math.min(32, prefix));
         long mask = p == 0 ? 0L : (0xFFFFFFFFL << (32 - p)) & 0xFFFFFFFFL;
@@ -136,7 +210,11 @@ public class MainActivity extends BridgeActivity {
 
     private static String jsonEscape(String s) {
         if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        return s.replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t");
     }
 
     /**

@@ -5,7 +5,6 @@
 // Capacitor 的 WebView 壳页面（mobile/www/index.html）随后会跳转到
 // http://127.0.0.1:<SK_PORT>/ 显示界面。核心协议与桌面端完全共用 src/main 的代码。
 
-const fs = require('node:fs');
 const path = require('node:path');
 
 let dataDir = '';
@@ -26,14 +25,8 @@ process.env.SK_KIND = process.env.SK_KIND || 'phone';
 process.env.SK_VERSION = require('./package.json').version;
 // Android 原生层写入的真实 Wi-Fi / 以太网信息（防止 nodejs-mobile 的 os.networkInterfaces() 返回不全）
 process.env.SK_ANDROID_NET_FILE = path.join(dataDir, 'android-network.json');
-
-// 首次启动给一个友好的默认设备名（手机上的系统主机名通常是 localhost）
-try {
-  const settingsFile = path.join(dataDir, 'settings.json');
-  if (!fs.existsSync(settingsFile) && !process.env.SK_NAME) process.env.SK_NAME = '我的手机';
-} catch {
-  /* ignore */
-}
+// 原生层写入的系统设备名（Android/iOS 的 hostname 通常是 localhost，不能直接当设备名）
+process.env.SK_DEVICE_INFO_FILE = path.join(dataDir, 'device-info.json');
 
 const { SendKingApp } = require('./app');
 const { UpdateManager } = require('./updater');

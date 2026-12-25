@@ -56,7 +56,46 @@ function safeFileName(name) {
  * adapter (or a fake-ip 198.18.0.0/15 subnet) never reach the real LAN.
  */
 const VIRTUAL_IFACE_RE =
-  /(utun|^tun\d*|tunnel|^tap\d*|^wg\d*|wireguard|clash|mihomo|sing-?box|nekoray|nekobox|v2ray|shadowsocks|hysteria|tailscale|zerotier|^zt[a-z0-9]{5,}|vethernet|hyper-?v|wsl|docker|^br-|^veth|virbr|vmnet|vboxnet|virtualbox|vmware|parallels|npcap|loopback|^lo\d*$|^ppp\d*|openvpn|anyconnect|globalprotect|fortinet|sangfor|easyconnect|wintun|radmin|hamachi|astrill|letsvpn|vpn|proxy|awdl|^llw|^bridge\d*|^ap\d*|^gif\d*|^stf\d*|^anpi\d*|^meta$)/i;
+  /(utun|^tun\d*|tunnel|^tap\d*|^wg\d*|wireguard|clash|mihomo|sing-?box|nekoray|nekobox|v2ray|shadowsocks|hysteria|tailscale|zerotier|^zt[a-z0-9]{5,}|vethernet|hyper-?v|wsl|docker|^br-|^veth|virbr|vmnet|vboxnet|virtualbox|vmware|parallels|npcap|loopback|^lo\d*$|^ppp\d*|^ccmni\d*|^rmnet\d*|openvpn|anyconnect|globalprotect|fortinet|sangfor|easyconnect|wintun|radmin|hamachi|astrill|letsvpn|vpn|proxy|awdl|^llw|^bridge\d*|^ap\d*|^gif\d*|^stf\d*|^anpi\d*|^meta$)/i;
+
+/** 设备名统一清洗：去掉控制字符、多余空白并限制 32 字符（与设置接口上限一致）。 */
+function cleanDeviceName(raw) {
+  let name = String(raw == null ? '' : raw)
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (name.length > 32) name = name.slice(0, 32).trim();
+  return name;
+}
+
+/** 旧版本/系统默认的占位名：升级后应自动替换成真实设备名。 */
+const GENERIC_DEVICE_NAMES = new Set([
+  '我的手机',
+  '我的设备',
+  '未知设备',
+  'localhost',
+  'localhost.localdomain',
+  '127.0.0.1',
+  'android',
+  'iphone',
+  'ipad',
+]);
+
+function isGenericDeviceName(raw) {
+  return GENERIC_DEVICE_NAMES.has(cleanDeviceName(raw).toLowerCase());
+}
+
+/**
+ * 读取移动端原生层写入的 device-info.json（Android: Settings.Global.DEVICE_NAME /
+ * Build.MANUFACTURER + Build.MODEL；iOS: UIDevice.name / hostName）。
+ */
+function nativeDeviceName() {
+  const file = process.env.SK_DEVICE_INFO_FILE;
+  if (!file) return '';
+  const raw = readJson(file, null);
+  if (!raw || typeof raw !== 'object') return '';
+  return cleanDeviceName(raw.name);
+}
 
 /** Address ranges that belong to virtual adapters and are useless for LAN traffic. */
 function isVirtualAddress(address) {
@@ -389,6 +428,9 @@ module.exports = {
   safeFileName,
   VIRTUAL_IFACE_RE,
   isVirtualAddress,
+  cleanDeviceName,
+  isGenericDeviceName,
+  nativeDeviceName,
   androidNetworkHints,
   lanInterfaces,
   lanBroadcastTargets,

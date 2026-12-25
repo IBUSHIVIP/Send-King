@@ -432,16 +432,18 @@
         ${isSelf ? '<span class="bubble-self-tag">我</span>' : ''}
         <span class="bubble-icon" aria-hidden="true">${kindIcon(device.kind)}</span>
         <span class="bubble-name"></span>
-        <span class="bubble-status"></span>
+        <span class="bubble-status"><span class="bubble-status-dot" aria-hidden="true"></span><span class="bubble-status-text"></span></span>
         <span class="bubble-badge" hidden></span>
+        <span class="bubble-check" aria-hidden="true" hidden>${ICON.check}</span>
       </div>`;
     const refs = {
       slot,
       bubble: $('.bubble', slot),
       ring: $('.bubble-ring', slot),
       name: $('.bubble-name', slot),
-      status: $('.bubble-status', slot),
+      statusText: $('.bubble-status-text', slot),
       badge: $('.bubble-badge', slot),
+      check: $('.bubble-check', slot),
     };
     return refs;
   }
@@ -500,8 +502,11 @@
         orbit.appendChild(refs.slot);
       }
       const info = bubbleInfo(device, isSelf);
+      const selected = !isSelf && selecting && selectedIds.includes(id);
       refs.name.textContent = device.name;
-      refs.status.textContent = info.status;
+      refs.slot.title = isSelf ? `${device.name}（本机）` : device.name;
+      refs.statusText.textContent = info.status;
+      refs.check.hidden = !selected;
       refs.ring.style.setProperty('--p', String(Math.max(0, Math.min(100, info.p || 0))));
       if (info.badge) {
         refs.badge.hidden = false;
@@ -689,7 +694,7 @@
 
       const chips = state.peers
         .map(
-          (p) => `<button class="select-chip" type="button" data-select-device="${esc(p.id)}" aria-pressed="${sel.includes(p.id)}">${esc(p.name)}</button>`
+          (p) => `<button class="select-chip" type="button" data-select-device="${esc(p.id)}" aria-pressed="${sel.includes(p.id)}">${kindIcon(p.kind)}<span>${esc(p.name)}</span></button>`
         )
         .join('');
 

@@ -99,21 +99,22 @@ git push origin main --tags
   - `util.js` 识别并跳过 VPN / 虚拟网卡（Clash、Mihomo、sing-box、WireGuard、Tailscale、ZeroTier、TUN/TAP、Hyper-V / WSL、VMware / VirtualBox、Docker 等）以及 `198.18.0.0/15` 假 IP 段、`169.254/16`、回环地址；广播只发往物理网卡的定向广播地址，单播扫描也只扫物理网卡子网；仅当机器没有任何物理网卡时才回退使用虚拟网卡。
   - 每台设备的 `hello` 会附带自己的物理局域网 IPv4 列表（`ips`），接收方用 `choosePeerAddress` 优先选择与自己在同一物理子网的地址，避免经 VPN 虚拟网卡听到广播后拿到不可达的假 IP。
   - 节点间 API 调用（发现协调、发送请求、文件流）使用 `node:http` 直连指定 IP，不经过 `fetch` 或环境代理；Electron 侧额外设置 `--no-proxy-server` 并对默认 session 执行 `setProxy({ mode: 'direct' })`，保证开启系统代理 / TUN 时本地界面与传输链路不受影响。
-- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序，并在启动时动态申请 Android 17（API 37）强制要求的 `ACCESS_LOCAL_NETWORK` 本地网络权限（未授权时界面会显示「允许访问本地网络」引导按钮，而不是静默空圈）；同时把系统识别到的真实 Wi-Fi / 以太网 IPv4 写入应用私有目录 `android-network.json`，弥补部分机型 `os.networkInterfaces()` 返回不全的问题。`capacitor.config.json` 将 `Nodejs.startMode` 设为 `manual`：壳页面只有在本地网络权限已授予后才调用 `Capacitor.Plugins.Nodejs.start()` 启动内嵌 Node，避免在无权限状态下创建出永久失效的 UDP 套接字；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES`、`ACCESS_LOCAL_NETWORK` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
-- **iOS 原生补丁**：`Info.plist` 增加 `NSLocalNetworkUsageDescription` 与 `NSAllowsLocalNetworking`（允许访问本地 HTTP 服务）。
+- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序，并在启动时动态申请 Android 17（API 37）强制要求的 `ACCESS_LOCAL_NETWORK` 本地网络权限（未授权时界面会显示「允许访问本地网络」引导按钮，而不是静默空圈）；同时把系统识别到的真实 Wi-Fi / 以太网 IPv4 写入应用私有目录 `android-network.json`，弥补部分机型 `os.networkInterfaces()` 返回不全的问题；并把系统真实设备名写入 `device-info.json`（优先读取系统设置里的设备名称 `Settings.Global.DEVICE_NAME`，读不到时回退到厂商 + 型号，如 `vivo V2183A`）。`util.js` 的虚拟网卡过滤同时排除 Android 蜂窝网卡（`ccmni*` / `rmnet*`）。`capacitor.config.json` 将 `Nodejs.startMode` 设为 `manual`：壳页面只有在本地网络权限已授予后才调用 `Capacitor.Plugins.Nodejs.start()` 启动内嵌 Node，避免在无权限状态下创建出永久失效的 UDP 套接字；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES`、`ACCESS_LOCAL_NETWORK` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
+- **真实设备名**：首次启动优先使用系统真实设备名（Android 原生写入 `device-info.json`，iOS 由 `AppDelegate.swift` 写入 `UIDevice.name` / 本机 hostName，读不到时回退到机型）；旧版本保存的「我的手机 / 我的设备 / localhost」等占位名在升级后会自动替换为真实设备名，用户手动改过的名字保持不变。
+- **iOS 原生补丁**：`Info.plist` 增加 `NSLocalNetworkUsageDescription` 与 `NSAllowsLocalNetworking`（允许访问本地 HTTP 服务）；`AppDelegate.swift` 启动时把系统设备名写入 `Documents/device-info.json` 供内嵌 Node 读取。
 
 ## 界面
 
 | 视图 | 说明 |
 | --- | --- |
-| **Send-圈**（主界面） | **完整正圆**轨道环 + 本机气泡居中 + 其他设备气泡沿圆周分布（每页最多 8 台，超出显示分页器）。界面保持精简：不提供多余的列表视图切换。气泡用颜色 / 进度环区分状态：在线、准备发送（金环）、发送中 / 接收中（蓝 / 绿进度环）、排队中（位次角标）、等待确认、已拒绝、刚入圈动画 |
+| **Send-圈**（主界面） | **完整正圆**轨道环 + 本机节点居中 + 其他设备节点沿圆周分布（每页最多 8 台，超出显示分页器）。界面保持精简：不提供多余的列表视图切换。设备节点采用浅色分层圆设计：白色圆形表面 + 蓝色图标徽章 + 设备名 + 在线状态点；本机用蓝色外环与「我」标签标识，发送 / 接收 / 准备发送等状态通过状态文字着色、柔和外环与进度环区分，选中接收设备时显示蓝色勾选角标；排队中显示位次角标，新设备入圈有入场动画 |
 | **发送面板**（底部 dock） | 四种形态：空闲 / 我持权准备（文件胶囊列表、添加文件·文件夹、发给「圈内所有人 / 指定设备」、发布分享）/ 他人持权或我排队 / 我发布或传输中（总进度、速度、剩余时间、逐设备状态、取消本次发送） |
 | **接收确认卡片** | 居中模态（窄屏为底部 bottom sheet）：分享者与文件数、倒计时、可勾选文件列表、信任开关、接收所选 / 拒绝；Esc 拒绝、Tab 焦点循环 |
 | **接收中卡片** | 接收时在底部显示进度卡片，可随时取消接收 |
 | **传输记录** | 按日期分组的收发历史：方向、对象、文件数、首文件名、总大小、时间、送达详情；可「打开」（桌面端）、「清空」 |
 | **设置** | 设备名称、接收保存位置、圈内地址、隐身模式、信任设备自动接收、信任设备列表、**软件更新**、关于（版本 / 设备 ID / 发现端口 / 仓库地址） |
 
-UI 按 Apple Human Interface Guidelines 设计：系统字体栈、分组列表、玻璃材质侧栏与标签栏、Apple 蓝强调色、深色模式与窄屏自适应、`prefers-reduced-motion` 降级；文字对比度全部 ≥ 4.5:1（`npm run contrast` 校验）。应用图标为同款皇冠标志（`scripts/make_icons.py` 生成桌面 / Android / iOS 全套尺寸）。
+UI 按 Apple Human Interface Guidelines 设计：系统字体栈、分组列表、玻璃材质侧栏与标签栏、Apple 蓝强调色、深色模式与窄屏自适应、`prefers-reduced-motion` 降级；文字与状态对比度全部 ≥ 4.5:1（`npm run contrast` 校验）。应用图标为蓝色对角渐变底 + 轨道环 / 卫星点 + 白色圆形徽章 + 蓝色皇冠（`scripts/make_icons.py` 生成桌面 / Android / iOS 全套图标及启动页）。
 
 ## 截图
 

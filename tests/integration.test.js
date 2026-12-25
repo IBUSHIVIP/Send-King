@@ -583,3 +583,67 @@ test('v1.2.4 回归：更新重启不继承旧版 SK_VERSION，并暴露 /api/di
     await app.stop();
   }
 });
+
+test('v1.2.5 设备名称：优先读取原生真实设备名，自动迁移旧占位名并保留自定义名称', () => {
+  const { Store } = require('../src/main/config');
+  const { nativeDeviceName, isGenericDeviceName, cleanDeviceName, VIRTUAL_IFACE_RE } = require('../src/main/util');
+  const prevName = process.env.SK_NAME;
+  const prevInfo = process.env.SK_DEVICE_INFO_FILE;
+  delete process.env.SK_NAME;
+
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-name-'));
+  const infoFile = path.join(t, 'device-info.json');
+  fs.writeFileSync(infoFile, JSON.stringify({ name: 'vivo X80', platform: 'android' }));
+  process.env.SK_DEVICE_INFO_FILE = infoFile;
+  try {
+    assert.equal(nativeDeviceName(), 'vivo X80');
+
+    // 首次启动（没有 settings.json）直接使用原生层写入的设备名
+    const fresh = new Store(path.join(t, 'fresh'), {});
+    assert.equal(fresh.get().deviceName, 'vivo X80');
+
+    // 旧版默认占位名 -> 升级后自动替换为真实设备名
+    const migratedDir = path.join(t, 'migrated');
+    fs.mkdirSync(migratedDir, { recursive: true });
+    fs.writeFileSync(path.join(migratedDir, 'settings.json'), JSON.stringify({ deviceName: '我的手机' }));
+    assert.equal(new Store(migratedDir, {}).get().deviceName, 'vivo X80');
+
+    // 用户手动改过的名字保持不变
+    const customDir = path.join(t, 'custom');
+    fs.mkdirSync(customDir, { recursive: true });
+    fs.writeFileSync(path.join(customDir, 'settings.json'), JSON.stringify({ deviceName: '小明的手机' }));
+    assert.equal(new Store(customDir, {}).get().deviceName, '小明的手机');
+
+    // 名称清洗：去控制字符、压缩空白、限制 32 字符
+    assert.equal(cleanDeviceName('  My\tPC\n  '), 'My PC');
+    assert.equal(cleanDeviceName('a'.repeat(40)).length, 32);
+    fs.writeFileSync(infoFile, '{broken');
+    assert.equal(nativeDeviceName(), '');
+    assert.equal(isGenericDeviceName('我的手机'), true);
+    assert.equal(isGenericDeviceName('小明的手机'), false);
+
+    // 蜂窝网卡不应被当成物理局域网网卡
+    assert.equal(VIRTUAL_IFACE_RE.test('ccmni2'), true);
+    assert.equal(VIRTUAL_IFACE_RE.test('rmnet0'), true);
+    assert.equal(VIRTUAL_IFACE_RE.test('wlan0'), false);
+  } finally {
+    if (prevName === undefined) delete process.env.SK_NAME;
+    else process.env.SK_NAME = prevName;
+    if (prevInfo === undefined) delete process.env.SK_DEVICE_INFO_FILE;
+    else process.env.SK_DEVICE_INFO_FILE = prevInfo;
+    fs.rmSync(t, { recursive: true, force: true });
+  }
+
+  // 原生层写入真实设备名的关键逻辑与移动端运行时接线
+  const root = path.join(__dirname, '..');
+  const java = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'java', 'com', 'sendking', 'app', 'MainActivity.java'), 'utf8');
+  assert.match(java, /writeAndroidDeviceInfo\(\)/);
+  assert.match(java, /Settings\.Global\.DEVICE_NAME/);
+  assert.match(java, /device-info\.json/);
+  const swift = fs.readFileSync(path.join(root, 'ios', 'App', 'App', 'AppDelegate.swift'), 'utf8');
+  assert.match(swift, /UIDevice\.current\.name/);
+  assert.match(swift, /device-info\.json/);
+  const mobileNode = fs.readFileSync(path.join(root, 'src', 'mobile', 'node', 'index.js'), 'utf8');
+  assert.match(mobileNode, /SK_DEVICE_INFO_FILE/);
+  assert.doesNotMatch(mobileNode, /SK_NAME\s*=\s*['"]我的手机['"]/);
+});

@@ -3,11 +3,17 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { newId, readJson, writeJsonAtomic } = require('./util');
+const { newId, readJson, writeJsonAtomic, cleanDeviceName, isGenericDeviceName, nativeDeviceName } = require('./util');
 
 function defaultDeviceName() {
-  const host = (os.hostname() || '').trim();
-  return host || '我的设备';
+  const host = cleanDeviceName((os.hostname() || '').trim().replace(/\.local$/i, ''));
+  if (host && !isGenericDeviceName(host)) return host;
+  const platform = process.platform;
+  if (platform === 'android') return 'Android 手机';
+  if (platform === 'ios') return 'iPhone';
+  if (platform === 'darwin') return 'Mac';
+  if (platform === 'win32') return 'Windows 电脑';
+  return '这台设备';
 }
 
 /**
@@ -50,9 +56,10 @@ class Store {
     this.settingsPath = path.join(dataDir, 'settings.json');
     this.historyPath = path.join(dataDir, 'history.json');
 
+    const detectedName = cleanDeviceName(nativeDeviceName());
     const defaults = {
       deviceId: newId(),
-      deviceName: opts.name || process.env.SK_NAME || defaultDeviceName(),
+      deviceName: opts.name || process.env.SK_NAME || detectedName || defaultDeviceName(),
       kind: opts.kind || detectKind(),
       saveDir: opts.saveDir || process.env.SK_SAVE_DIR || defaultSaveDir(opts.desktopDir),
       stealth: false,
@@ -62,6 +69,14 @@ class Store {
 
     const saved = readJson(this.settingsPath, null);
     this.settings = { ...defaults, ...(saved && typeof saved === 'object' ? saved : {}) };
+    // 旧版 Android 首次启动写入的“我的手机”/“我的设备”等占位名，升级后自动替换成系统真实设备名；
+    // 用户手动改过的名字（不是占位名）保持不变。
+    if (saved && !opts.name && !process.env.SK_NAME) {
+      const savedName = cleanDeviceName(saved.deviceName);
+      if (savedName && isGenericDeviceName(savedName) && defaults.deviceName && savedName.toLowerCase() !== defaults.deviceName.toLowerCase()) {
+        this.settings.deviceName = defaults.deviceName;
+      }
+    }
     if (opts.name) this.settings.deviceName = opts.name;
     if (opts.kind) this.settings.kind = opts.kind;
     if (!opts.saveDir && !process.env.SK_SAVE_DIR && saved && typeof saved.saveDir === 'string') {
