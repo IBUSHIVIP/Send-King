@@ -750,3 +750,96 @@ test('v1.2.8 截图验收：18 张截图与 README 更新齐全', () => {
   assert.ok(readme.includes('新手引导'), 'README should describe onboarding');
   assert.ok(!readme.includes('每页最多 8 台'), 'README should reflect 6 per page');
 });
+
+test('v1.2.9 更新检查改用 Electron net.fetch：信任系统证书（Steam++/代理/抓包根证书）并流式下载', async () => {
+  const http = require('node:http');
+  const os2 = require('node:os');
+  const root = path.join(__dirname, '..');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const updaterSrc = fs.readFileSync(path.join(root, 'src', 'main', 'updater.js'), 'utf8');
+  assert.match(mainSrc, /const \{[^}]*\bnet\b[^}]*\} = require\('electron'\)/);
+  assert.match(mainSrc, /netFetch:\s*\(url, init\) => net\.fetch\(url, init\)/);
+  assert.match(updaterSrc, /function defaultNetFetch\(\)/);
+  assert.match(updaterSrc, /electron\.net\.fetch\(url, init\)/);
+  assert.match(updaterSrc, /if \(this\.netFetch\) return this\._netGetJson\(url\)/);
+  assert.match(updaterSrc, /if \(this\.netFetch\) return this\._netDownload\(url, dest\)/);
+  // 证书类错误给出可操作的中文提示，不再直接暴露 Node 英文报错
+  const { UpdateManager, describeNetError } = require('../src/main/updater');
+  assert.match(describeNetError(new Error('unable to verify the first certificate')), /证书校验失败/);
+  assert.match(describeNetError(new Error('net::ERR_CERT_AUTHORITY_INVALID')), /证书校验失败/);
+  assert.equal(describeNetError(new Error('检查更新超时')), '检查更新超时');
+
+  // 模拟桌面端 netFetch：本地 HTTP 提供 release + 302 跳转 + 分块文件流
+  const payload = Buffer.alloc(64 * 1024 + 7, 7);
+  const hitHeaders = [];
+  const srv = http.createServer((req, res) => {
+    hitHeaders.push(req.headers['user-agent'] || '');
+    if (req.url === '/releases/latest') {
+      const body = JSON.stringify({
+        tag_name: 'v9.9.9',
+        draft: false,
+        html_url: 'https://github.com/IBUSHIVIP/Send-King/releases/tag/v9.9.9',
+        body: '## v9.9.9',
+        assets: [{ name: 'Send-King-9.9.9-win-x64.exe', size: payload.length, browser_download_url: `http://127.0.0.1:${srv.address().port}/redirect` }],
+      });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(body);
+    } else if (req.url === '/redirect') {
+      res.writeHead(302, { location: '/asset' });
+      res.end();
+    } else if (req.url === '/asset') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': payload.length });
+      for (let i = 0; i < payload.length; i += 8192) res.write(payload.subarray(i, i + 8192));
+      res.end();
+    } else {
+      res.writeHead(404);
+      res.end('{}');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const updateDir = fs.mkdtempSync(path.join(os2.tmpdir(), 'sk-netfetch-test-'));
+  try {
+    const um = new UpdateManager({
+      currentVersion: '1.2.8',
+      platform: 'win32',
+      arch: 'x64',
+      portable: true,
+      updateDir,
+      netFetch: (u, init) => fetch(u, init),
+    });
+    assert.equal(um.getState().mode, 'portable');
+    const rel = await um._httpGetJson(`http://127.0.0.1:${srv.address().port}/releases/latest`);
+    assert.equal(rel.tag_name, 'v9.9.9');
+    um._patch({
+      status: 'available',
+      mode: 'portable',
+      latestVersion: '9.9.9',
+      assetName: rel.assets[0].name,
+      downloadUrl: rel.assets[0].browser_download_url,
+      size: rel.assets[0].size,
+    });
+    const done = await um.download();
+    assert.equal(done.status, 'downloaded');
+    assert.equal(done.percent, 100);
+    assert.ok(fs.existsSync(um._downloadedFile));
+    assert.deepEqual(fs.readFileSync(um._downloadedFile), payload);
+    assert.ok(hitHeaders.every((h) => h === 'Send-King-Updater'), 'netFetch requests carry updater UA');
+    // 404 → NO_RELEASE
+    const srv404 = http.createServer((req, res) => {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+    await new Promise((r) => srv404.listen(0, '127.0.0.1', r));
+    try {
+      await assert.rejects(
+        () => um._httpGetJson(`http://127.0.0.1:${srv404.address().port}/x`),
+        (e) => e.code === 'NO_RELEASE'
+      );
+    } finally {
+      await new Promise((r) => srv404.close(r));
+    }
+  } finally {
+    await new Promise((r) => srv.close(r));
+    fs.rmSync(updateDir, { recursive: true, force: true });
+  }
+});

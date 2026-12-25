@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -186,6 +186,8 @@ function createUpdater(sk) {
     arch: process.arch,
     electronUpdater,
     portable,
+    // 更新检查与下载走 Chromium 网络栈，才能信任系统证书库里的加速器 / 代理根证书
+    netFetch: (url, init) => net.fetch(url, init),
     onQuit: () => {
       try {
         if (sk) sk.stop();

@@ -222,7 +222,7 @@ $env:SK_DATA_DIR="$env:TEMP\sk-demo-c"; $env:SK_NAME='办公 PC'; $env:SK_KIND='
 ├─ build/                   electron-builder 图标资源（icon.svg 源文件 / icon.png / icon.ico）
 ├─ .github/workflows/release.yml   多端构建与发布流水线（Windows / macOS / Linux / Android / iOS）
 ├─ docs/screenshots/        18 张界面验收截图
-└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器 / 免安装更新 / Android 应用内更新 + VPN 网卡兼容 + 默认路径 + v1.2.8 UI / 截图结构测试
+└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器（Chromium net.fetch 证书兼容）/ 免安装更新 / Android 应用内更新 + VPN 网卡兼容 + 默认路径 + v1.2.8 UI / 截图结构测试
 ```
 
 ## 测试与验收
@@ -252,4 +252,5 @@ Get-Content (Join-Path $env:TEMP 'sendking-capture.log') -Encoding UTF8 -Tail 25
 - **移动端文件上传**：选中的文件会先复制到应用 `outbox/` 再发送（不保留原路径，保留文件名与文件夹相对路径）。
 - **网络**：依赖同一局域网；跨网段、AP 隔离、公司 Wi-Fi 客户端隔离下可能互相发现不到。首次运行 Windows 防火墙可能询问是否放行专用网络（若弹窗被误点拒绝，请在「Windows 防火墙 → 允许应用通过防火墙」中放行 Send King）。开启梯子（Clash / Mihomo / WireGuard / Tailscale 等）时软件会自动跳过虚拟网卡、优先物理局域网地址并直连传输；但如果代理开启了「全局 TUN + 劫持局域网 / 私有网段」之类的强力规则，仍需在代理规则中把局域网网段设为 `DIRECT`（或将本机局域网地址加入绕过列表）。
 - **传输安全**：局域网明文 HTTP，无 TLS 加密与断点续传（同一分享内单个文件失败会自动重试并续传剩余字节）；完整性由逐文件 SHA-256 校验保证。
+- **更新检查与加速器 / 抓包工具**：v1.2.9 起桌面端更新检查与安装包下载改走 Electron 的 Chromium 网络栈（`net.fetch`），会使用操作系统证书库并遵循系统代理，因此即使开着 Steam++ / Watt Toolkit、Fiddler、Charles 等用本机根证书接管 GitHub 流量的工具也能正常检查和下载更新。v1.2.8 及更早版本使用 Node 自带的根证书库，遇到这类工具会报 `无法连接 GitHub：unable to verify the first certificate` / `UNABLE_TO_VERIFY_LEAF_SIGNATURE`；遇到时请手动下载一次 v1.2.9 覆盖旧版，之后即可在应用内正常更新（新版本也会把证书类错误翻译成可操作的中文提示）。
 - **历史记录**：最多保留最近 200 条。

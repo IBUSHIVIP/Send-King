@@ -4,9 +4,38 @@ const https = require('node:https');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { once } = require('node:events');
 
 const REPO = 'IBUSHIVIP/Send-King';
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+
+/**
+ * Electron 的 net.fetch 走 Chromium 网络栈：使用操作系统证书库，并遵循系统代理。
+ * 国内常见的加速器 / 抓包工具（Steam++、Watt Toolkit、Fiddler 等）会用本机根证书
+ * 接管 GitHub 的 HTTPS，浏览器与系统信任它，但 Node 自带的 Mozilla 根证书不信任，
+ * 直接用 node:https 会报 unable to verify the first certificate / UNABLE_TO_VERIFY_LEAF_SIGNATURE。
+ * 移动端内嵌 Node 没有 Electron，require('electron') 只会得到路径字符串，此时返回 null。
+ */
+function defaultNetFetch() {
+  try {
+    const electron = require('electron');
+    if (electron && typeof electron === 'object' && electron.net && typeof electron.net.fetch === 'function') {
+      return (url, init) => electron.net.fetch(url, init);
+    }
+  } catch {
+    /* not running inside Electron */
+  }
+  return null;
+}
+
+/** Turn low-level TLS / network failures into an actionable Chinese hint. */
+function describeNetError(err) {
+  const raw = String((err && err.message) || err || '');
+  if (/ERR_CERT|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|unable to verify|certificate/i.test(raw)) {
+    return '证书校验失败，请关闭代理或加速器（如 Steam++、抓包工具）后重试';
+  }
+  return raw;
+}
 
 function parseVersion(v) {
   const parts = String(v || '')
@@ -85,7 +114,9 @@ class UpdateManager {
     onQuit = null,
     repo = REPO,
     onChange = () => {},
+    netFetch = defaultNetFetch(),
   }) {
+    this.netFetch = typeof netFetch === 'function' ? netFetch : null;
     this.currentVersion = String(currentVersion || '0.0.0');
     this.platform = platform;
     this.arch = arch;
@@ -203,7 +234,41 @@ class UpdateManager {
     this._patch({ status: 'error', mode: 'manual', error: msg, checkedAt: Date.now() });
   }
 
+  /** Desktop path: Chromium network stack, trusts system-installed root CAs (Steam++, proxies, VPN). */
+  async _netGetJson(url) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      let res;
+      try {
+        res = await this.netFetch(url, {
+          headers: { 'user-agent': 'Send-King-Updater', accept: 'application/vnd.github+json' },
+          signal: ctrl.signal,
+          redirect: 'follow',
+          cache: 'no-store',
+        });
+      } catch (e) {
+        const msg = ctrl.signal.aborted ? '检查更新超时' : describeNetError(e);
+        throw new Error(`无法连接 GitHub：${msg}`);
+      }
+      if (res.status === 404) {
+        const e = new Error('尚未发布任何版本');
+        e.code = 'NO_RELEASE';
+        throw e;
+      }
+      if (res.status !== 200) throw new Error(`无法访问 GitHub Releases（HTTP ${res.status}）`);
+      try {
+        return await res.json();
+      } catch {
+        throw new Error('版本信息解析失败');
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   _httpGetJson(url) {
+    if (this.netFetch) return this._netGetJson(url);
     return new Promise((resolve, reject) => {
       const req = https.get(
         url,
@@ -242,7 +307,7 @@ class UpdateManager {
         }
       );
       req.on('timeout', () => req.destroy(new Error('检查更新超时')));
-      req.on('error', (e) => reject(new Error(`无法连接 GitHub：${e.message || e}`)));
+      req.on('error', (e) => reject(new Error(`无法连接 GitHub：${describeNetError(e)}`)));
     });
   }
 
@@ -342,8 +407,85 @@ class UpdateManager {
     return dir;
   }
 
+  /** Desktop download path via Chromium net.fetch (same trust/proxy behavior as update check). */
+  async _netDownload(url, dest) {
+    const ctrl = new AbortController();
+    let idleTimer = null;
+    let timedOut = false;
+    const arm = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        timedOut = true;
+        ctrl.abort();
+      }, 30000);
+    };
+    arm();
+    let ws = null;
+    try {
+      let res;
+      try {
+        res = await this.netFetch(url, {
+          headers: { 'user-agent': 'Send-King-Updater', accept: 'application/octet-stream' },
+          signal: ctrl.signal,
+          redirect: 'follow',
+          cache: 'no-store',
+        });
+      } catch (e) {
+        throw new Error(`无法连接 GitHub：${ctrl.signal.aborted ? '下载超时' : describeNetError(e)}`);
+      }
+      if (res.status !== 200) {
+        try {
+          await res.body?.cancel();
+        } catch {
+          /* ignore */
+        }
+        throw new Error(`下载失败（HTTP ${res.status}）`);
+      }
+      if (!res.body) throw new Error('下载失败：没有收到文件数据');
+      const total = Number(res.headers.get('content-length')) || 0;
+      ws = fs.createWriteStream(dest);
+      const reader = res.body.getReader();
+      let got = 0;
+      let lastTick = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        arm();
+        const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        got += chunk.length;
+        if (!ws.write(chunk)) await once(ws, 'drain');
+        const now = Date.now();
+        if (now - lastTick >= 150) {
+          lastTick = now;
+          this._lastBytes = got;
+          const percent = total ? Math.max(1, Math.min(99, Math.round((got / total) * 100))) : Math.min(99, this.state.percent || 1);
+          this._lastPercent = percent;
+          this._patch({ status: 'downloading', percent, size: total || this.state.size });
+        }
+      }
+      const stream = ws;
+      ws = null;
+      await new Promise((resolve, reject) => {
+        stream.on('error', reject);
+        stream.end(resolve);
+      });
+      return got;
+    } catch (e) {
+      try {
+        if (ws) ws.destroy();
+      } catch {
+        /* ignore */
+      }
+      if (e && /^(无法连接 GitHub|下载失败|下载超时)/.test(String(e.message || ''))) throw e;
+      throw new Error(`无法连接 GitHub：${timedOut ? '下载超时' : describeNetError(e)}`);
+    } finally {
+      clearTimeout(idleTimer);
+    }
+  }
+
   /** Stream a GitHub release asset to disk (follows 302 to objects.githubusercontent.com). */
   _downloadAsset(url, dest, redirects = 0) {
+    if (this.netFetch) return this._netDownload(url, dest);
     return new Promise((resolve, reject) => {
       let req;
       try {
@@ -392,7 +534,7 @@ class UpdateManager {
         return;
       }
       req.on('timeout', () => req.destroy(new Error('下载超时')));
-      req.on('error', (err) => reject(new Error(`无法连接 GitHub：${err.message || err}`)));
+      req.on('error', (err) => reject(new Error(`无法连接 GitHub：${describeNetError(err)}`)));
     });
   }
 
@@ -600,4 +742,13 @@ function portableUpdateEnv(baseEnv, target, next) {
   return env;
 }
 
-module.exports = { UpdateManager, compareVersions, pickAsset, portableUpdateScript, portableUpdateEnv, REPO, RELEASES_PAGE };
+module.exports = {
+  UpdateManager,
+  compareVersions,
+  pickAsset,
+  portableUpdateScript,
+  portableUpdateEnv,
+  describeNetError,
+  REPO,
+  RELEASES_PAGE,
+};
