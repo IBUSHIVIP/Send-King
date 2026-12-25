@@ -70,12 +70,42 @@ function isVirtualAddress(address) {
 }
 
 /**
+ * Android 原生层在 files/android-network.json 写入的真实 Wi-Fi / 以太网 IPv4 信息。
+ * nodejs-mobile 的 os.networkInterfaces() 在部分机型上可能返回空列表或缺少 netmask，
+ * 这里读取原生结果作为权威来源（仅在 SK_ANDROID_NET_FILE 存在时生效，桌面端不受影响）。
+ */
+function androidNetworkHints() {
+  const file = process.env.SK_ANDROID_NET_FILE;
+  if (!file) return [];
+  const raw = readJson(file, []);
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const it of raw) {
+    if (!it || typeof it !== 'object') continue;
+    const address = String(it.address || '').trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(address) || isVirtualAddress(address)) continue;
+    const netmask = /^\d{1,3}(\.\d{1,3}){3}$/.test(String(it.netmask || '')) ? String(it.netmask) : '255.255.255.0';
+    const name = String(it.name || 'android0');
+    out.push({
+      name,
+      address,
+      netmask,
+      broadcast: it.broadcast ? String(it.broadcast) : '',
+      virtual: VIRTUAL_IFACE_RE.test(name),
+    });
+  }
+  return out;
+}
+
+/**
  * Enumerate external IPv4 interfaces. Physical NICs come first; virtual / VPN
  * adapters are skipped whenever at least one physical LAN interface exists.
  */
 function lanInterfaces() {
   const physical = [];
   const virtual = [];
+  const hints = androidNetworkHints();
+  const hintAddresses = new Set(hints.map((h) => h.address));
   try {
     const ifaces = os.networkInterfaces();
     for (const [name, list] of Object.entries(ifaces)) {
@@ -83,6 +113,7 @@ function lanInterfaces() {
         if (info.family !== 'IPv4' && info.family !== 4) continue;
         if (info.internal) continue;
         if (isVirtualAddress(info.address)) continue;
+        if (hintAddresses.has(info.address)) continue; // 原生信息更完整，优先使用 hints
         const item = {
           name,
           address: info.address,
@@ -95,6 +126,9 @@ function lanInterfaces() {
   } catch {
     /* ignore */
   }
+  for (const item of hints) {
+    (item.virtual ? virtual : physical).push(item);
+  }
   return physical.length ? physical : virtual;
 }
 
@@ -104,25 +138,45 @@ function ipNum(ip) {
   return ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
 }
 
+/** Directed broadcast for one interface (prefer native-provided broadcast if valid). */
+function interfaceBroadcast(info) {
+  if (info && typeof info.broadcast === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(info.broadcast)) {
+    return info.broadcast;
+  }
+  const ip = String((info && info.address) || '').split('.').map(Number);
+  const mask = String((info && info.netmask) || '255.255.255.0').split('.').map(Number);
+  if (ip.length !== 4 || mask.length !== 4) return '';
+  if (ip.some((n) => !Number.isFinite(n)) || mask.some((n) => !Number.isFinite(n))) return '';
+  return ip.map((v, i) => (v & mask[i]) | (~mask[i] & 255)).join('.');
+}
+
+/** Broadcast targets annotated with the local interface they belong to. */
+function lanBroadcastTargets() {
+  const out = [];
+  const seen = new Set();
+  for (const info of lanInterfaces()) {
+    const address = interfaceBroadcast(info);
+    if (!address || seen.has(address)) continue;
+    seen.add(address);
+    out.push({ address, iface: info.address });
+  }
+  return out;
+}
+
 /** Compute directed broadcast addresses for every usable IPv4 interface. */
 function broadcastAddresses() {
   const set = new Set(['255.255.255.255']);
-  for (const info of lanInterfaces()) {
-    const ip = info.address.split('.').map(Number);
-    const mask = (info.netmask || '255.255.255.0').split('.').map(Number);
-    if (ip.length !== 4 || mask.length !== 4) continue;
-    const b = ip.map((v, i) => (v & mask[i]) | (~mask[i] & 255));
-    set.add(b.join('.'));
-  }
+  for (const t of lanBroadcastTargets()) set.add(t.address);
   return [...set];
 }
 
 /**
- * Enumerate the usable host addresses of every external IPv4 subnet.
+ * Enumerate the usable host addresses of every external IPv4 subnet, annotated
+ * with the local interface IP they should be sent from.
  * Used as a unicast fallback for discovery on networks / platforms where
  * UDP broadcast is filtered (Android Wi-Fi power save, iOS multicast policy).
  */
-function subnetHosts() {
+function lanSubnetTargets() {
   const out = [];
   const self = new Set();
   const ifaces = lanInterfaces();
@@ -137,10 +191,14 @@ function subnetHosts() {
     for (let h = 1; h < size - 1; h++) {
       const addr = (net + h) >>> 0;
       const s = `${(addr >>> 24) & 255}.${(addr >>> 16) & 255}.${(addr >>> 8) & 255}.${addr & 255}`;
-      if (!self.has(s)) out.push(s);
+      if (!self.has(s)) out.push({ ip: s, iface: info.address });
     }
   }
   return out;
+}
+
+function subnetHosts() {
+  return lanSubnetTargets().map((t) => t.ip);
 }
 
 /** List local IPv4 addresses (for the settings panel and hello advertisements). */
@@ -332,6 +390,8 @@ module.exports = {
   VIRTUAL_IFACE_RE,
   isVirtualAddress,
   lanInterfaces,
+  lanBroadcastTargets,
+  lanSubnetTargets,
   broadcastAddresses,
   subnetHosts,
   localAddresses,

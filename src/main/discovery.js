@@ -2,7 +2,7 @@
 
 const dgram = require('node:dgram');
 const { EventEmitter } = require('node:events');
-const { broadcastAddresses, subnetHosts, localAddresses, choosePeerAddress } = require('./util');
+const { lanBroadcastTargets, lanSubnetTargets, localAddresses, choosePeerAddress } = require('./util');
 
 const DEFAULT_PORT = 53320;
 const HEARTBEAT_MS = 1500;
@@ -28,6 +28,7 @@ class Discovery extends EventEmitter {
     this.port = Number(port || process.env.SK_DISCOVERY_PORT || DEFAULT_PORT);
     this.peers = new Map();
     this.socket = null;
+    this._senders = new Map();
     this._heartbeat = null;
     this._pruneTimer = null;
     this._hb = 0;
@@ -42,7 +43,7 @@ class Discovery extends EventEmitter {
     const now = Date.now();
     if (!this._sweepIps || now - this._sweepIpsAt > 30000) {
       try {
-        this._sweepIps = subnetHosts();
+        this._sweepIps = lanSubnetTargets();
       } catch {
         this._sweepIps = [];
       }
@@ -51,33 +52,106 @@ class Discovery extends EventEmitter {
     return this._sweepIps;
   }
 
-  _sendPacket(buf, addr, port) {
+  /**
+   * 每个物理网卡地址使用一个绑定在该网卡 IP 上的发送套接字。
+   * 这样即使电脑 / 手机同时存在 VPN、TUN、蜂窝网卡，广播和子网单播也会从
+   * 真实 Wi-Fi / 以太网网卡发出，而不是被系统默认路由带进虚拟网卡。
+   */
+  _ensureSender(iface) {
+    if (!iface) return null;
+    let ent = this._senders.get(iface);
+    if (ent) return ent;
     try {
-      this.socket.send(buf, 0, buf.length, port || this.port, addr, () => {});
+      const s = dgram.createSocket('udp4');
+      ent = { socket: s, ready: false, queue: [], failed: false };
+      this._senders.set(iface, ent);
+      s.on('error', () => {
+        ent.failed = true;
+        ent.ready = false;
+        try {
+          s.close();
+        } catch {
+          /* ignore */
+        }
+        if (this._senders.get(iface) === ent) this._senders.delete(iface);
+      });
+      s.bind(0, iface, () => {
+        if (ent.failed) return;
+        try {
+          s.setBroadcast(true);
+        } catch {
+          /* ignore */
+        }
+        ent.ready = true;
+        const q = ent.queue.splice(0);
+        for (const item of q) {
+          try {
+            s.send(item.buf, 0, item.buf.length, item.port, item.addr, () => {});
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+    } catch {
+      return null;
+    }
+    return ent;
+  }
+
+  _sendPacket(buf, addr, port, iface) {
+    const p = port || this.port;
+    if (iface) {
+      const ent = this._ensureSender(iface);
+      if (ent) {
+        if (ent.ready) {
+          try {
+            ent.socket.send(buf, 0, buf.length, p, addr, () => {});
+            return;
+          } catch {
+            /* fall back to main socket */
+          }
+        } else if (!ent.failed && ent.queue.length < 1024) {
+          // 网卡套接字尚未绑定完成时先入队，绑定成功后立即补发
+          ent.queue.push({ buf, port: p, addr });
+        }
+      }
+    }
+    try {
+      this.socket.send(buf, 0, buf.length, p, addr, () => {});
     } catch {
       /* ignore */
     }
   }
 
   /**
-   * Send to every broadcast address, every already known peer (unicast, so a
-   * device that cannot receive broadcast still gets token / activity messages)
-   * and — when sweeping — every host of the local subnet(s).
+   * Send to every broadcast address (per physical interface + limited
+   * broadcast), every already known peer (unicast, so a device that cannot
+   * receive broadcast still gets token / activity messages) and — when
+   * sweeping — every host of the local subnet(s).
    */
   _sendAll(obj, { sweep = false, force = false } = {}) {
     if (!this.socket || this._stopped) return;
     if (this.stealth && !force) return;
     const buf = Buffer.from(JSON.stringify(obj));
     const seen = new Set();
-    const send = (addr) => {
-      if (!addr || seen.has(addr)) return;
-      seen.add(addr);
-      this._sendPacket(buf, addr, this.port);
+    const send = (addr, iface = '') => {
+      if (!addr) return;
+      const key = `${iface}|${addr}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      this._sendPacket(buf, addr, this.port, iface);
     };
-    for (const addr of broadcastAddresses()) send(addr);
-    for (const p of this.peers.values()) if (p && p.ip) send(p.ip);
+    let targets = [];
+    try {
+      targets = lanBroadcastTargets();
+    } catch {
+      /* ignore */
+    }
+    for (const t of targets) send(t.address, t.iface);
+    send('255.255.255.255', '');
+    for (const p of this.peers.values()) if (p && p.ip) send(p.ip, '');
     if (sweep && this.sweep) {
-      for (const ip of this._subnetTargets()) send(ip);
+      for (const t of this._subnetTargets()) send(t.ip, t.iface);
     }
   }
 
@@ -242,6 +316,14 @@ class Discovery extends EventEmitter {
       /* ignore */
     }
     this.socket = null;
+    for (const ent of this._senders.values()) {
+      try {
+        ent.socket.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    this._senders.clear();
   }
 }
 

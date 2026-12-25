@@ -15,6 +15,15 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
 
@@ -29,14 +38,105 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         acquireMulticastLock();
         registerUpdateBridge();
+        // 先把系统识别到的真实 Wi-Fi / 以太网 IPv4 写入应用私有目录，供 Node 端发现逻辑兜底读取
+        writeAndroidNetworkInfo();
         ensureLocalNetworkPermission();
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        writeAndroidNetworkInfo();
         // 用户从系统设置授权后返回时，通知界面重新绘制空圈提示
         notifyWebPermissionChanged();
+    }
+
+    /**
+     * 把 Android 系统层面识别到的非虚拟 IPv4 网卡（wlan0 / eth0 等）写成 JSON 文件。
+     * 某些 nodejs-mobile 构建里 os.networkInterfaces() 返回不完整甚至为空，
+     * 会导致无法计算子网广播地址；Node 端 util.js 会读取 this file 作为物理网卡信息的可靠来源。
+     */
+    private void writeAndroidNetworkInfo() {
+        try {
+            List<String> items = new ArrayList<>();
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface ni = ifaces.nextElement();
+                try {
+                    if (!ni.isUp() || ni.isLoopback()) continue;
+                    String name = ni.getName() == null ? "" : ni.getName();
+                    // 跳过蜂窝、VPN / TUN、虚拟桥接等网卡，只保留 Wi-Fi / 以太网
+                    if (name.matches("^(tun|ppp|wg|rmnet|ccmni|dummy|p2p|sit|ip6|clat|ifb|v4-|docker|br-|veth|swif).*")) continue;
+                    if (ni.isVirtual()) continue;
+                    for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                        if (ia == null) continue;
+                        InetAddress addr = ia.getAddress();
+                        if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) continue;
+                        String ip = addr.getHostAddress();
+                        if (ip == null || ip.startsWith("198.18.") || ip.startsWith("198.19.")) continue;
+                        String netmask = prefixToNetmask(ia.getNetworkPrefixLength());
+                        InetAddress bc = ia.getBroadcast();
+                        String broadcast = bc != null ? bc.getHostAddress() : broadcastFor(ip, netmask);
+                        items.add(
+                            "{\"name\":\"" + jsonEscape(name) + "\",\"address\":\"" + jsonEscape(ip) +
+                            "\",\"netmask\":\"" + netmask + "\",\"broadcast\":\"" + jsonEscape(broadcast) + "\"}"
+                        );
+                    }
+                } catch (Exception ignored) {
+                    // 单个网卡读取失败时继续其它网卡
+                }
+            }
+            File dir = getFilesDir();
+            File tmp = new File(dir, "android-network.json.tmp");
+            File outFile = new File(dir, "android-network.json");
+            String json = "[" + String.join(",", items) + "]";
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(json.getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            if (!tmp.renameTo(outFile)) {
+                // 某些文件系统 rename 不能覆盖已有文件，先删除旧文件再重试
+                if (outFile.exists()) outFile.delete();
+                tmp.renameTo(outFile);
+            }
+        } catch (Exception ignored) {
+            // 失败时 Node 端仍会回退到 os.networkInterfaces()
+        }
+    }
+
+    private static String prefixToNetmask(int prefix) {
+        int p = Math.max(0, Math.min(32, prefix));
+        long mask = p == 0 ? 0L : (0xFFFFFFFFL << (32 - p)) & 0xFFFFFFFFL;
+        return String.format(
+            Locale.US,
+            "%d.%d.%d.%d",
+            (mask >>> 24) & 255,
+            (mask >>> 16) & 255,
+            (mask >>> 8) & 255,
+            mask & 255
+        );
+    }
+
+    private static String broadcastFor(String ip, String netmask) {
+        try {
+            String[] a = ip.split("\\.");
+            String[] m = netmask.split("\\.");
+            if (a.length != 4 || m.length != 4) return "255.255.255.255";
+            int[] out = new int[4];
+            for (int i = 0; i < 4; i++) {
+                out[i] = (Integer.parseInt(a[i]) & Integer.parseInt(m[i])) | (~Integer.parseInt(m[i]) & 255);
+            }
+            return out[0] + "." + out[1] + "." + out[2] + "." + out[3];
+        } catch (Exception ignored) {
+            return "255.255.255.255";
+        }
+    }
+
+    private static String jsonEscape(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /**

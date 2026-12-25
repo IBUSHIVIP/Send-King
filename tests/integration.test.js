@@ -79,6 +79,9 @@ test('Send King core: circle discovery, single sender token, one-to-many share',
   const B = makeApp('b', '小米 15');
   const C = makeApp('c', '办公室 PC');
   const apps = [A, B, C];
+  // 只统计本测试创建的设备：同一局域网里可能正运行着真实的 Send King 实例
+  const testIds = new Set(apps.map((app) => app.store.get().deviceId));
+  const tp = (app) => app.getState().peers.filter((p) => testIds.has(p.id));
   t.after(async () => {
     for (const app of apps) await app.stop();
   });
@@ -88,12 +91,13 @@ test('Send King core: circle discovery, single sender token, one-to-many share',
   await C.start();
 
   // ---- 1. opening the app = joining the circle automatically
-  await waitFor('A sees 2 peers', () => A.getState().peers.length === 2);
-  await waitFor('B sees 2 peers', () => B.getState().peers.length === 2);
-  await waitFor('C sees 2 peers', () => C.getState().peers.length === 2);
+  await waitFor('A sees 2 peers', () => tp(A).length === 2);
+  await waitFor('B sees 2 peers', () => tp(B).length === 2);
+  await waitFor('C sees 2 peers', () => tp(C).length === 2);
   const stA0 = A.getState();
-  assert.equal(stA0.peers.length, 2);
-  assert.equal(stA0.peers[0].name === '小米 15' || stA0.peers[0].name === '办公室 PC', true);
+  const peersA0 = tp(A);
+  assert.equal(peersA0.length, 2);
+  assert.equal(peersA0[0].name === '小米 15' || peersA0[0].name === '办公室 PC', true);
   assert.equal(stA0.token.phase, 'idle');
 
   // ---- 2. token: only one sender at a time, others queue FIFO
@@ -217,18 +221,19 @@ test('Send King core: circle discovery, single sender token, one-to-many share',
   // ---- 8. stealth mode hides a device and makes it ignore the circle
   const setStealth = await api(C, 'POST', '/api/settings', { stealth: true });
   assert.equal(setStealth.status, 200);
-  await waitFor('A no longer sees C', () => A.getState().peers.length === 1, 9000);
-  await waitFor('B no longer sees C', () => B.getState().peers.length === 1, 9000);
-  await waitFor('C sees nobody', () => C.getState().peers.length === 0, 3000);
+  await waitFor('A no longer sees C', () => tp(A).length === 1, 9000);
+  await waitFor('B no longer sees C', () => tp(B).length === 1, 9000);
+  await waitFor('C sees nobody', () => tp(C).length === 0, 3000);
   await api(C, 'POST', '/api/settings', { stealth: false });
-  await waitFor('C is back', () => A.getState().peers.length === 2 && C.getState().peers.length === 2, 9000);
+  await waitFor('C is back', () => tp(A).length === 2 && tp(C).length === 2, 9000);
 
   // ---- 9. a fourth device appears automatically
   const D = makeApp('d', 'iPad');
+  testIds.add(D.store.get().deviceId);
   await D.start();
   apps.push(D);
-  await waitFor('D sees 3 peers', () => D.getState().peers.length === 3, 9000);
-  await waitFor('A sees D', () => A.getState().peers.length === 3, 9000);
+  await waitFor('D sees 3 peers', () => tp(D).length === 3, 9000);
+  await waitFor('A sees D', () => tp(A).length === 3, 9000);
   assert.ok(D.getState().settings);
 });
 
@@ -445,5 +450,104 @@ test('Android 17 本地网络权限：清单声明、启动申请并提供界面
   // 同一个局域网内的所有设备自动组成一个圈：发现消息必须带 hello / tstate / activity 广播
   const discovery = fs.readFileSync(path.join(root, 'src', 'main', 'discovery.js'), 'utf8');
   assert.match(discovery, /t: 'hello'/);
-  assert.match(discovery, /subnetHosts\(\)/);
+  assert.match(discovery, /lanSubnetTargets\(\)/);
+});
+
+test('Android 17 本地网络权限门控后再启动 Node 内核（startMode=manual + 原生网络信息）', () => {
+  const root = path.join(__dirname, '..');
+  const cap = JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
+  assert.equal(cap.plugins && cap.plugins.Nodejs && cap.plugins.Nodejs.startMode, 'manual');
+  const shell = fs.readFileSync(path.join(root, 'src', 'mobile', 'shell', 'index.html'), 'utf8');
+  assert.match(shell, /Plugins\.Nodejs/);
+  assert.match(shell, /plugin\.start\(/);
+  assert.match(shell, /localNetworkStatus/);
+  assert.match(shell, /sk-local-network/);
+  // Shell 里不能再用自动跳转的孤儿逻辑：必须授权后再 start 并探测本地服务
+  assert.match(shell, /\/api\/state/);
+  const activity = fs.readFileSync(
+    path.join(root, 'android', 'app', 'src', 'main', 'java', 'com', 'sendking', 'app', 'MainActivity.java'),
+    'utf8'
+  );
+  assert.match(activity, /writeAndroidNetworkInfo/);
+  assert.match(activity, /android-network\.json/);
+  const mobileNode = fs.readFileSync(path.join(root, 'src', 'mobile', 'node', 'index.js'), 'utf8');
+  assert.match(mobileNode, /SK_ANDROID_NET_FILE/);
+});
+
+test('Android 原生网卡信息（SK_ANDROID_NET_FILE）参与局域网网卡合并与逐接口广播目标', () => {
+  const util = require('../src/main/util');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-nethint-'));
+  const netFile = path.join(dir, 'android-network.json');
+  fs.writeFileSync(netFile, JSON.stringify([{ name: 'wlan0', address: '10.88.66.23', netmask: '255.255.255.0', broadcast: '10.88.66.255' }]));
+  const prev = process.env.SK_ANDROID_NET_FILE;
+  process.env.SK_ANDROID_NET_FILE = netFile;
+  try {
+    const ifaces = util.lanInterfaces();
+    assert.ok(ifaces.some((i) => i.address === '10.88.66.23' && i.name === 'wlan0'));
+    const targets = util.lanBroadcastTargets();
+    const t = targets.find((x) => x.address === '10.88.66.255');
+    assert.ok(t, '应包含原生网卡对应的定向广播地址');
+    assert.equal(t.iface, '10.88.66.23');
+    assert.ok(util.broadcastAddresses().includes('10.88.66.255'));
+    assert.ok(util.lanSubnetTargets().some((x) => x.iface === '10.88.66.23' && /^10\.88\.66\.\d+$/.test(x.ip)));
+  } finally {
+    if (prev === undefined) delete process.env.SK_ANDROID_NET_FILE;
+    else process.env.SK_ANDROID_NET_FILE = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Windows 便携版静默更新：wscript VBS 原地替换且不依赖 cmd / ping', async () => {
+  const { portableUpdateScript, UpdateManager } = require('../src/main/updater');
+  const script = portableUpdateScript();
+  assert.match(script, /WScript\.Sleep/);
+  assert.match(script, /MoveFile/);
+  assert.doesNotMatch(script, /\bcmd\b|ping\b|\/c\b/i);
+  const updaterSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'updater.js'), 'utf8');
+  assert.match(updaterSrc, /apply-update\.vbs/);
+  assert.match(updaterSrc, /wscript\.exe/);
+  assert.doesNotMatch(updaterSrc, /apply-update\.cmd/);
+
+  if (process.platform !== 'win32') return;
+  // 用 dumb .exe 走一遍真实替换：旧文件 -> .old，新文件 -> 目标文件
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-vbs-'));
+  const target = path.join(dir, 'Send King.exe');
+  const next = path.join(dir, 'download.exe');
+  fs.writeFileSync(target, 'OLD-BINARY');
+  fs.writeFileSync(next, 'NEW-BINARY');
+  const vbs = path.join(dir, 'apply-update.vbs');
+  fs.writeFileSync(vbs, script, 'ascii');
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync('wscript.exe', ['//nologo', '//B', vbs], {
+    env: { ...process.env, SK_TARGET: target, SK_NEW: next, SK_TEST_NO_START: '1' },
+    timeout: 15000,
+    windowsHide: true,
+  });
+  assert.equal(r.status, 0, `wscript exit=${r.status} stderr=${String(r.stderr || '')}`);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'NEW-BINARY');
+  assert.equal(fs.existsSync(target + '.old'), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  // UpdateManager 安装动作会启动 wscript（不启动 cmd），并触发 onQuit
+  let quit = 0;
+  const um = new UpdateManager({ currentVersion: '1.2.2', platform: 'win32', arch: 'x64', portable: true, updateDir: dir + '-mgr', onQuit: () => quit++ });
+  fs.mkdirSync(dir + '-mgr', { recursive: true });
+  const t2 = path.join(dir + '-mgr', 'app.exe');
+  const n2 = path.join(dir + '-mgr', 'new.exe');
+  fs.writeFileSync(t2, 'OLD');
+  fs.writeFileSync(n2, 'NEW');
+  const prevPortable = process.env.PORTABLE_EXECUTABLE_FILE;
+  process.env.PORTABLE_EXECUTABLE_FILE = t2;
+  try {
+    um._downloadedFile = n2;
+    um._applyPortableUpdate();
+    await new Promise((res) => setTimeout(res, 2500));
+    assert.equal(quit, 1);
+    // 测试环境里不会重启 .exe，只校验替换脚本确实生成并被 wscript 执行
+    assert.equal(fs.existsSync(path.join(dir + '-mgr', 'apply-update.vbs')), true);
+  } finally {
+    if (prevPortable === undefined) delete process.env.PORTABLE_EXECUTABLE_FILE;
+    else process.env.PORTABLE_EXECUTABLE_FILE = prevPortable;
+    try { fs.rmSync(dir + '-mgr', { recursive: true, force: true }); } catch {}
+  }
 });

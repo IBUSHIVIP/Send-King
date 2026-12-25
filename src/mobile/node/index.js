@@ -24,6 +24,8 @@ process.env.SK_SAVE_DIR = process.env.SK_SAVE_DIR || path.join(dataDir, 'Send Ki
 process.env.SK_RENDERER_DIR = path.join(__dirname, 'renderer');
 process.env.SK_KIND = process.env.SK_KIND || 'phone';
 process.env.SK_VERSION = require('./package.json').version;
+// Android 原生层写入的真实 Wi-Fi / 以太网信息（防止 nodejs-mobile 的 os.networkInterfaces() 返回不全）
+process.env.SK_ANDROID_NET_FILE = path.join(dataDir, 'android-network.json');
 
 // 首次启动给一个友好的默认设备名（手机上的系统主机名通常是 localhost）
 try {

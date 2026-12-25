@@ -41,14 +41,14 @@
 
 | 平台 / 运行方式 | 更新方式 |
 | --- | --- |
-| Windows 免安装版（portable） | 应用内更新：点「下载更新」→ 下载新的单文件 exe 并显示进度 → 「重启并更新」→ 退出后由脚本原地替换旧 exe 并自动重启；无需安装 / 卸载，设置与记录保留 |
+| Windows 免安装版（portable） | 应用内更新：点「下载更新」→ 下载新的单文件 exe 并显示进度 → 「重启并更新」→ 退出后由无窗口的 VBScript（`wscript.exe`）原地替换旧 exe 并自动重启，全程不弹命令行窗口；无需安装 / 卸载，设置与记录保留 |
 | Linux AppImage | 自动更新通道（`electron-updater`）：自动下载新 AppImage 并替换，无需卸载 |
 | macOS 未签名构建 | 自动更新通道需要 Apple 开发者签名，未签名构建会自动退回 GitHub Releases 通道：显示「发现新版本」→「前往下载」打开发布页 / 或直接打开对应 dmg 下载地址，下载后拖入「应用程序」覆盖即可，无需卸载 |
 | Android | 应用内更新：点「下载更新」→ 应用内下载新版 APK 并显示进度 →「安装更新」→ 系统安装程序覆盖安装；首次需允许 Send King「安装未知应用」。签名证书固定一致，数据保留，无需卸载、全程不跳浏览器 |
 | iOS | 显示新版本并提供「前往下载」发布页；由于 IPA 未签名，请用原来的自签工具覆盖签名安装新版 |
 | 开发模式 / 尚未发布任何 Release | 检查后显示「已是最新版本」；网络异常时显示错误并可重试 |
 
-实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.cmd` 等待旧进程退出后原地替换（失败会自动回滚旧文件）再重启；Android 版以 `mode: "apk"` 运行，下载 `send-king-update.apk` 到应用私有目录 `updates/`，再由 `MainActivity` 的 `SendKingAndroid.installApk()` 原生桥通过 `FileProvider` + 系统安装程序完成覆盖安装；其余桌面打包版由 `main.js` 注入 `electron-updater`（`autoDownload=false`，手动触发下载与 `quitAndInstall`）；iOS 与未签名 macOS 构建使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。打包版启动 4 秒后还会静默检查一次，有新版本时提示「发现新版本，可在设置中更新」。
+实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.vbs` 调用 `wscript.exe`（GUI 子系统，无控制台窗口）等待旧进程退出后原地替换（先复制到 `.new` 验证可写，再 `MoveFile` 旧文件到 `.old`、新文件到目标，失败自动回滚）并重启；从 v1.2.3 起不再使用会闪烁命令行的 `cmd / ping` 批处理。便携版解压目录固定为 `%TEMP%\SendKing`（`build.portable.unpackDirName`），Windows 防火墙放行规则不会因随机临时目录失效，升级后无需重复授权；Android 版以 `mode: "apk"` 运行，下载 `send-king-update.apk` 到应用私有目录 `updates/`，再由 `MainActivity` 的 `SendKingAndroid.installApk()` 原生桥通过 `FileProvider` + 系统安装程序完成覆盖安装；其余桌面打包版由 `main.js` 注入 `electron-updater`（`autoDownload=false`，手动触发下载与 `quitAndInstall`）；iOS 与未签名 macOS 构建使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。打包版启动 4 秒后还会静默检查一次，有新版本时提示「发现新版本，可在设置中更新」。
 
 ## 发布新版本（打包只在 GitHub 上进行）
 
@@ -94,12 +94,12 @@ git push origin main --tags
 - **移动端差异适配**（渲染层 `IS_MOBILE`）：
   - 选文件 / 选文件夹改用系统文件选择器（`<input type="file">` / `webkitdirectory`），文件以原始字节 `POST /api/draft/upload` 上传到应用数据目录的 `outbox/` 并进入草稿（保留相对路径）；核心代码 `TransferManager.addUploaded` 注册草稿项。
   - 隐藏桌面专属操作（打开保存目录、打开文件所在位置等），「保存位置」显示为应用内目录。
-- **发现协议增强**：除 UDP 广播外，`discovery.js` 每 3 个心跳（约 4.5 秒）对本地子网做一次单播扫描，并把 `hello` / 发送权状态 / 活动广播以单播补发给已知设备 —— 这使得收不到广播包的手机（Android Wi-Fi 过滤、iOS 组播限制）也能被发现和参与协调。
+- **发现协议增强**：除 UDP 广播外，`discovery.js` 每 3 个心跳（约 4.5 秒）对本地子网做一次单播扫描，并把 `hello` / 发送权状态 / 活动广播以单播补发给已知设备 —— 这使得收不到广播包的手机（Android Wi-Fi 过滤、iOS 组播限制）也能被发现和参与协调。每个物理网卡地址各自使用绑定该地址的 UDP 发送套接字（`_ensureSender`），定向广播和子网单播都从真实 Wi-Fi / 以太网网卡发出；即使电脑或手机同时开启 VPN / 代理（TUN 虚拟网卡存在），发现包也不会走错网卡。
 - **VPN / 代理（梯子）兼容**：
   - `util.js` 识别并跳过 VPN / 虚拟网卡（Clash、Mihomo、sing-box、WireGuard、Tailscale、ZeroTier、TUN/TAP、Hyper-V / WSL、VMware / VirtualBox、Docker 等）以及 `198.18.0.0/15` 假 IP 段、`169.254/16`、回环地址；广播只发往物理网卡的定向广播地址，单播扫描也只扫物理网卡子网；仅当机器没有任何物理网卡时才回退使用虚拟网卡。
   - 每台设备的 `hello` 会附带自己的物理局域网 IPv4 列表（`ips`），接收方用 `choosePeerAddress` 优先选择与自己在同一物理子网的地址，避免经 VPN 虚拟网卡听到广播后拿到不可达的假 IP。
   - 节点间 API 调用（发现协调、发送请求、文件流）使用 `node:http` 直连指定 IP，不经过 `fetch` 或环境代理；Electron 侧额外设置 `--no-proxy-server` 并对默认 session 执行 `setProxy({ mode: 'direct' })`，保证开启系统代理 / TUN 时本地界面与传输链路不受影响。
-- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序，并在启动时动态申请 Android 17（API 37）强制要求的 `ACCESS_LOCAL_NETWORK` 本地网络权限（未授权时界面会显示「允许访问本地网络」引导按钮，而不是静默空圈）；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES`、`ACCESS_LOCAL_NETWORK` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
+- **Android 原生补丁**：`MainActivity.java` 持有 `WifiManager.MulticastLock` 以便稳定接收局域网广播，注册 `SendKingAndroid.installApk()` JavaScript 接口供应用内更新调起系统安装程序，并在启动时动态申请 Android 17（API 37）强制要求的 `ACCESS_LOCAL_NETWORK` 本地网络权限（未授权时界面会显示「允许访问本地网络」引导按钮，而不是静默空圈）；同时把系统识别到的真实 Wi-Fi / 以太网 IPv4 写入应用私有目录 `android-network.json`，弥补部分机型 `os.networkInterfaces()` 返回不全的问题。`capacitor.config.json` 将 `Nodejs.startMode` 设为 `manual`：壳页面只有在本地网络权限已授予后才调用 `Capacitor.Plugins.Nodejs.start()` 启动内嵌 Node，避免在无权限状态下创建出永久失效的 UDP 套接字；`AndroidManifest.xml` 增加 Wi-Fi 状态、组播锁、`REQUEST_INSTALL_PACKAGES`、`ACCESS_LOCAL_NETWORK` 权限及 `usesCleartextTraffic`；`file_paths.xml` 增加 `files-path updates/` 供 `FileProvider` 暴露下载好的 APK。
 - **iOS 原生补丁**：`Info.plist` 增加 `NSLocalNetworkUsageDescription` 与 `NSAllowsLocalNetworking`（允许访问本地 HTTP 服务）。
 
 ## 界面
@@ -236,7 +236,8 @@ Get-Content (Join-Path $env:TEMP 'sendking-capture.log') -Encoding UTF8 -Tail 25
 - **移动端未经真机验证**：Android / iOS 工程、原生补丁、CI 构建脚本已就绪，但打包只在 GitHub Actions 上进行；本机没有 Android SDK / Xcode，**没有在真机上跑过**。首次 tag 推送后的 Actions 运行结果与真机表现（尤其是局域网发现与权限弹窗）需要以实际构建为准，如构建报错请查看 Actions 日志。
 - **iOS 限制最多**：产物是未签名 IPA，需要自签工具安装；iOS 14+ 对 UDP 广播 / 组播需要 Multicast Networking 权限（需 Apple 审核），本项目改用「子网单播扫描」兜底发现，但仍受系统本地网络权限与 Wi-Fi 省电策略影响，两/多台 iOS 设备之间能否稳定互发现需实测；iOS 无法自动更新，只能用自签工具重装新版。
 - **macOS 自动更新**：未签名应用无法走 Squirrel 自动更新，已退回「检查到新版本 → 前往下载 dmg」，覆盖安装不丢数据。
-- **Android 本地网络权限（Android 17+）**：项目 `targetSdk = 37`，在 Android 17 上系统默认禁止访问本地网络（UDP 广播 / 单播、局域网 TCP 都会被拦截并返回 `EPERM`，只有 `127.0.0.1` 回环不受影响），表现为每台设备都只看到自己、各自像一个独立空圈。新版已声明并在启动时申请 `ACCESS_LOCAL_NETWORK` 运行时权限；若首次弹窗被拒绝，圈内空状态会显示「允许访问本地网络」按钮（再次拒绝后自动跳到本应用的系统权限设置页），授权后 1–2 秒内同一 Wi-Fi 下的设备就会自动加入同一个 Send-圈。
+- **Android 本地网络权限（Android 17+）**：项目 `targetSdk = 37`，在 Android 17 上系统默认禁止访问本地网络（UDP 广播 / 单播、局域网 TCP 都会被拦截并返回 `EPERM`，只有 `127.0.0.1` 回环不受影响），表现为每台设备都只看到自己、各自像一个独立空圈。v1.2.2 已声明并在启动时申请 `ACCESS_LOCAL_NETWORK` 运行时权限；v1.2.3 进一步将内嵌 Node 改为权限授予后再手动启动（`startMode: manual`），配合原生网卡信息与逐网卡广播，确保授权后内嵌服务从第一刻起就拥有可用的局域网套接字。若首次弹窗被拒绝，圈内空状态会显示「允许访问本地网络」按钮（再次拒绝后自动跳到本应用的系统权限设置页），授权后 1–2 秒内同一 Wi-Fi 下的设备就会自动加入同一个 Send-圈。
+- **Windows 更新窗口**：旧版（v1.2.2 及更早）更新器仍使用 cmd 批处理，首次升级到 v1.2.3 时可能闪烁一次命令行窗口；升级到 v1.2.3 之后，后续更新改为 `wscript.exe` 静默替换，不再弹出任何命令行窗口。
 - **Android 存储**：接收的文件保存在应用私有目录（`应用内「Send King」文件夹`），暂不支持更改保存位置或在系统文件选择器中直接浏览；发送端可从系统文件选择器选取任意文件 / 文件夹上传。Android 应用内更新首次需要允许 Send King「安装未知应用」，按系统提示覆盖安装即可（数据保留）。
 - **移动端文件上传**：选中的文件会先复制到应用 `outbox/` 再发送（不保留原路径，保留文件名与文件夹相对路径）。
 - **网络**：依赖同一局域网；跨网段、AP 隔离、公司 Wi-Fi 客户端隔离下可能互相发现不到。首次运行 Windows 防火墙可能询问是否放行专用网络（若弹窗被误点拒绝，请在「Windows 防火墙 → 允许应用通过防火墙」中放行 Send King）。开启梯子（Clash / Mihomo / WireGuard / Tailscale 等）时软件会自动跳过虚拟网卡、优先物理局域网地址并直连传输；但如果代理开启了「全局 TUN + 劫持局域网 / 私有网段」之类的强力规则，仍需在代理规则中把局域网网段设为 `DIRECT`（或将本机局域网地址加入绕过列表）。

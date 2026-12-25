@@ -18,7 +18,7 @@
       -webkit-font-smoothing: antialiased;
       padding: 24px;
     }
-    .boot { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 320px; }
+    .boot { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 340px; }
     .mark {
       width: 76px; height: 76px; border-radius: 20px;
       display: flex; align-items: center; justify-content: center;
@@ -34,11 +34,19 @@
       border: 2.5px solid rgba(0, 122, 255, 0.18); border-top-color: #007aff;
       animation: spin 0.8s linear infinite;
     }
+    .btn {
+      margin-top: 20px; min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px;
+      background: #007aff; color: #fff; font-size: 15px; font-weight: 600;
+      font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { opacity: 0.82; }
+    [hidden] { display: none !important; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (prefers-color-scheme: dark) {
       body { background: #000; color: #f5f5f7; }
       .msg { color: #a1a1a6; }
       .spinner { border-color: rgba(10, 132, 255, 0.25); border-top-color: #0a84ff; }
+      .btn { background: #0a84ff; }
     }
     @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
   </style>
@@ -50,15 +58,35 @@
     </div>
     <div class="name">Send King</div>
     <div class="msg" id="msg" role="status">正在启动本地传输服务…</div>
-    <div class="spinner" aria-hidden="true"></div>
+    <button class="btn" id="grant" type="button" hidden>允许访问本地网络</button>
+    <div class="spinner" id="spinner" aria-hidden="true"></div>
   </div>
   <script>
     (function () {
       // 与 src/mobile/node/index.js 中的 SK_PORT 保持一致
       var PORT = 45871;
       var base = 'http://127.0.0.1:' + PORT;
-      var startedAt = Date.now();
+      var msgEl = document.getElementById('msg');
+      var spinnerEl = document.getElementById('spinner');
+      var grantEl = document.getElementById('grant');
+      var bridge = window.SendKingAndroid || null;
+      var startedAt = 0;
       var done = false;
+      var runtimeStarted = false;
+
+      function hasPermissionGate() {
+        return !!(bridge && typeof bridge.localNetworkStatus === 'function');
+      }
+
+      function permissionGranted() {
+        if (!hasPermissionGate()) return true;
+        try {
+          return String(bridge.localNetworkStatus()) === 'granted';
+        } catch (e) {
+          return true;
+        }
+      }
+
       function probe() {
         if (done) return;
         fetch(base + '/api/state', { mode: 'no-cors', cache: 'no-store' })
@@ -69,14 +97,82 @@
           })
           .catch(function () {
             if (Date.now() - startedAt > 25000) {
-              document.getElementById('msg').textContent =
-                '本地服务启动超时。请完全退出应用后重新打开；若仍然失败，请确认已安装最新版 Send King。';
+              spinnerEl.hidden = true;
+              msgEl.textContent = '本地服务启动超时。请完全退出应用后重新打开；若仍然失败，请确认已安装最新版 Send King。';
               return;
             }
             setTimeout(probe, 350);
           });
       }
-      probe();
+
+      function startRuntime() {
+        if (runtimeStarted) return;
+        runtimeStarted = true;
+        msgEl.textContent = '正在启动本地传输服务…';
+        spinnerEl.hidden = false;
+        grantEl.hidden = true;
+        var waitStart = Date.now();
+        function tryStart() {
+          var cap = window.Capacitor;
+          var plugin = cap && cap.Plugins && cap.Plugins.Nodejs;
+          if (!plugin || typeof plugin.start !== 'function') {
+            // Capacitor 注入可能稍晚，稍作等待
+            if (Date.now() - waitStart < 6000) {
+              setTimeout(tryStart, 120);
+            } else {
+              spinnerEl.hidden = true;
+              msgEl.textContent = '无法启动本地服务，请完全退出应用后重新打开。';
+            }
+            return;
+          }
+          startedAt = Date.now();
+          try {
+            Promise.resolve(plugin.start({})).then(probe, function () {
+              // 页面重建时 Node 运行时可能已经在运行（NODE_ALREADY_RUNNING），直接探测本地服务即可
+              probe();
+            });
+          } catch (e) {
+            probe();
+          }
+        }
+        tryStart();
+      }
+
+      // Android 17（API 37）起必须先获得本地网络权限，再启动 Node 运行时：
+      // 否则在授权前创建的 UDP 广播套接字可能永久无法收发局域网数据，导致设备各自成圈。
+      function gateAndStart() {
+        if (permissionGranted()) {
+          startRuntime();
+          return;
+        }
+        msgEl.textContent = '需要授权「本地网络」，才能发现同一 Wi-Fi 下的电脑和其他设备。';
+        spinnerEl.hidden = true;
+        grantEl.hidden = false;
+        grantEl.onclick = function () {
+          try {
+            bridge.requestLocalNetwork();
+          } catch (e) {
+            /* 忽略，由轮询在授权后自动启动 */
+          }
+        };
+        var pollTimer = null;
+        function onGranted() {
+          if (runtimeStarted) return;
+          if (pollTimer) clearInterval(pollTimer);
+          startRuntime();
+        }
+        var timer = setInterval(function () {
+          if (!permissionGranted()) return;
+          clearInterval(timer);
+          onGranted();
+        }, 400);
+        pollTimer = timer;
+        window.addEventListener('sk-local-network', function () {
+          if (permissionGranted()) onGranted();
+        });
+      }
+
+      gateAndStart();
     })();
   </script>
 </body>

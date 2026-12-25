@@ -450,48 +450,26 @@ class UpdateManager {
     return this.getState();
   }
 
-  /** Windows portable: swap the running exe with the downloaded one via a detached cmd script. */
+  /** Windows portable: swap the running exe with the downloaded one via a silent detached VBScript. */
   _applyPortableUpdate() {
     const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
     const next = this._downloadedFile;
     if (!target || !/\.exe$/i.test(target)) throw new Error('找不到当前可执行文件');
     if (!next || !fs.existsSync(next)) throw new Error('更新文件不存在，请重新下载');
-    const scriptPath = path.join(this._updateDir(), 'apply-update.cmd');
-    // 脚本本身只包含 ASCII 字符，路径通过环境变量传入，避免中文用户名 / 空格路径的编码问题
-    const script = [
-      '@echo off',
-      'setlocal',
-      'set "TARGET=%SK_TARGET%"',
-      'set "NEW=%SK_NEW%"',
-      'if not exist "%NEW%" exit /b 1',
-      'set /a tries=0',
-      ':wait',
-      'set /a tries+=1',
-      'move /Y "%TARGET%" "%TARGET%.old" >nul 2>nul',
-      'if errorlevel 1 (',
-      '  if %tries% GEQ 80 exit /b 1',
-      '  ping 127.0.0.1 -n 1 -w 400 >nul',
-      '  goto wait',
-      ')',
-      'move /Y "%NEW%" "%TARGET%" >nul 2>nul',
-      'if errorlevel 1 (',
-      '  move /Y "%TARGET%.old" "%TARGET%" >nul 2>nul',
-      '  exit /b 1',
-      ')',
-      'start "" "%TARGET%"',
-      'ping 127.0.0.1 -n 2 >nul',
-      'del /F /Q "%TARGET%.old" >nul 2>nul',
-      'exit /b 0',
-      '',
-    ].join('\r\n');
-    fs.writeFileSync(scriptPath, script, 'ascii');
+    const scriptPath = path.join(this._updateDir(), 'apply-update.vbs');
+    fs.writeFileSync(scriptPath, portableUpdateScript(), 'ascii');
     const { spawn } = require('node:child_process');
-    const child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', scriptPath], {
+    const winDir = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+    const wscript = path.join(winDir, 'System32', 'wscript.exe');
+    const host = fs.existsSync(wscript) ? wscript : 'wscript.exe';
+    const child = spawn(host, ['//nologo', '//B', scriptPath], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
       env: { ...process.env, SK_TARGET: target, SK_NEW: next },
     });
+    // wscript 启动失败时不要把未捕获的 error 抛成崩溃
+    child.on('error', () => {});
     child.unref();
     setTimeout(() => {
       try {
@@ -529,4 +507,84 @@ class UpdateManager {
   }
 }
 
-module.exports = { UpdateManager, compareVersions, pickAsset, REPO, RELEASES_PAGE };
+/**
+ * Windows portable in-app update swap script (VBScript, run by wscript.exe).
+ *
+ * 为什么不用 .cmd：cmd.exe 属于控制台子系统，detached 启动后每当批处理调用
+ * ping / move 等外部命令时 Windows 都会新建一个控制台窗口，导致更新时满屏
+ * 命令行闪烁。wscript.exe 是 GUI 子系统，脚本只使用 FileSystemObject /
+ * WScript.Sleep 等进程内 COM 调用，全程零窗口。路径通过环境变量传入，脚本
+ * 只包含 ASCII 字符，兼容中文用户名与空格路径。
+ */
+function portableUpdateScript() {
+  return [
+    'Option Explicit',
+    'Dim sh, fso, env, target, newFile, staged, oldFile, tries, ok',
+    'Set sh = CreateObject("WScript.Shell")',
+    'Set fso = CreateObject("Scripting.FileSystemObject")',
+    'Set env = sh.Environment("PROCESS")',
+    'target = env("SK_TARGET")',
+    'newFile = env("SK_NEW")',
+    'If Len(target) = 0 Or Len(newFile) = 0 Then WScript.Quit 2',
+    'If Not fso.FileExists(newFile) Then WScript.Quit 3',
+    'staged = target & ".new"',
+    'oldFile = target & ".old"',
+    "' Copy to a staging file next to target first: validates write permission and crosses drives.",
+    'On Error Resume Next',
+    'If fso.FileExists(staged) Then fso.DeleteFile staged, True',
+    'Err.Clear',
+    'fso.CopyFile newFile, staged, True',
+    'If Err.Number <> 0 Then',
+    '  On Error GoTo 0',
+    '  WScript.Quit 4',
+    'End If',
+    'On Error GoTo 0',
+    "' Wait for the running exe to exit and release its file lock.",
+    'tries = 0',
+    'ok = False',
+    'Do While tries < 250',
+    '  Err.Clear',
+    '  On Error Resume Next',
+    '  If fso.FileExists(oldFile) Then fso.DeleteFile oldFile, True',
+    '  Err.Clear',
+    '  fso.MoveFile target, oldFile',
+    '  ok = (Err.Number = 0)',
+    '  On Error GoTo 0',
+    '  If ok Then Exit Do',
+    '  WScript.Sleep 120',
+    '  tries = tries + 1',
+    'Loop',
+    'If Not ok Then',
+    '  On Error Resume Next',
+    '  fso.DeleteFile staged, True',
+    '  On Error GoTo 0',
+    '  WScript.Quit 5',
+    'End If',
+    'Err.Clear',
+    'On Error Resume Next',
+    'fso.MoveFile staged, target',
+    'If Err.Number <> 0 Then',
+    '  Err.Clear',
+    '  fso.MoveFile oldFile, target',
+    '  On Error GoTo 0',
+    '  WScript.Quit 6',
+    'End If',
+    'On Error GoTo 0',
+    'If env("SK_TEST_NO_START") <> "1" Then',
+    '  On Error Resume Next',
+    '  sh.Run """" & target & """", 1, False',
+    '  On Error GoTo 0',
+    '  WScript.Sleep 1800',
+    'Else',
+    '  WScript.Sleep 100',
+    'End If',
+    'On Error Resume Next',
+    'fso.DeleteFile oldFile, True',
+    'If env("SK_TEST_NO_START") = "1" Then fso.DeleteFile newFile, True',
+    'On Error GoTo 0',
+    'WScript.Quit 0',
+    '',
+  ].join('\r\n');
+}
+
+module.exports = { UpdateManager, compareVersions, pickAsset, portableUpdateScript, REPO, RELEASES_PAGE };
