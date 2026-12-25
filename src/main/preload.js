@@ -20,4 +20,5 @@ contextBridge.exposeInMainWorld('sendking', {
   showInFolder: (p) => ipcRenderer.invoke('shell:show-in-folder', p),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  setTheme: (theme) => ipcRenderer.send('app:set-theme', theme),
 });

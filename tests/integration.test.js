@@ -717,7 +717,7 @@ test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确�
   assert.doesNotMatch(css, /\.ob-node[^{]*\{[^}]*fill:\s*var\(--node-/);
 });
 
-test('v1.2.8 截图验收：18 张截图与 README 更新齐全', () => {
+test('v1.2.8 + v1.3.0 截图验收：19 张截图与 README 更新齐全', () => {
   const root = path.join(__dirname, '..');
   const shots = [
     '00-onboarding-light.png',
@@ -738,6 +738,7 @@ test('v1.2.8 截图验收：18 张截图与 README 更新齐全', () => {
     '16-narrow-circle.png',
     '17-narrow-incoming.png',
     '18-confirm-dialog-light.png',
+    '19-theme-fresh-light.png',
   ];
   for (const name of shots) {
     const p = path.join(root, 'docs', 'screenshots', name);
@@ -745,7 +746,7 @@ test('v1.2.8 截图验收：18 张截图与 README 更新齐全', () => {
     assert.ok(fs.statSync(p).size > 15000, `screenshot too small ${name}`);
   }
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.ok(readme.includes('18 张'), 'README should mention 18 screenshots');
+  assert.ok(readme.includes('19 张'), 'README should mention 19 screenshots');
   assert.ok(readme.includes('一传多'), 'README should describe 一传多 / 指定设备');
   assert.ok(readme.includes('新手引导'), 'README should describe onboarding');
   assert.ok(!readme.includes('每页最多 8 台'), 'README should reflect 6 per page');
@@ -841,5 +842,158 @@ test('v1.2.9 更新检查改用 Electron net.fetch：信任系统证书（Steam+
   } finally {
     await new Promise((r) => srv.close(r));
     fs.rmSync(updateDir, { recursive: true, force: true });
+  }
+});
+
+test('v1.3.0 新手引导只提示一次：已读状态写入服务端设置并跨重启保留', async (t) => {
+  const root = path.join(__dirname, '..');
+  const { Store } = require('../src/main/config');
+  const renderer = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  const httpSrc = fs.readFileSync(path.join(root, 'src', 'main', 'http.js'), 'utf8');
+  const cfgSrc = fs.readFileSync(path.join(root, 'src', 'main', 'config.js'), 'utf8');
+
+  // 默认未看过；update 只接受布尔值
+  const dir = path.join(ROOT, 'v130-store');
+  const saveDir = path.join(ROOT, 'v130-store-recv');
+  fs.mkdirSync(saveDir, { recursive: true });
+  const s1 = new Store(dir, { name: '测试机', saveDir });
+  assert.equal(s1.get().onboardingSeen, false);
+  assert.equal(s1.update({ onboardingSeen: 'yes' }).onboardingSeen, false);
+  assert.equal(s1.update({ onboardingSeen: true }).onboardingSeen, true);
+  // 重新加载磁盘设置后依然为 true（这就是“只弹一次”的依据）
+  const s2 = new Store(dir, { name: '测试机', saveDir });
+  assert.equal(s2.get().onboardingSeen, true);
+  assert.match(cfgSrc, /onboardingSeen:\s*false/);
+  assert.match(httpSrc, /'theme',\s*'onboardingSeen'/);
+
+  // 渲染层：优先读服务端设置，关闭引导时写回服务端；localStorage 仅作旧版兼容
+  assert.match(renderer, /if \(state && state\.settings && state\.settings\.onboardingSeen\) return true;/);
+  assert.match(renderer, /state\.settings\.onboardingSeen = true/);
+  assert.match(renderer, /api\('POST', '\/api\/settings', \{ onboardingSeen: true \}\)/);
+  assert.match(renderer, /markOnboardingSeen\(\)/);
+
+  // 真实 HTTP 往返 + 重启（新的随机端口，localStorage 已不可用）
+  const dataDir = path.join(ROOT, 'v130-onboard', 'data');
+  const recv = path.join(ROOT, 'v130-onboard', 'recv');
+  fs.mkdirSync(recv, { recursive: true });
+  const first = new SendKingApp({ dataDir, saveDir: recv, name: '测试机', kind: 'laptop' });
+  await first.start();
+  const port1 = first.port;
+  try {
+    const r = await api(first, 'POST', '/api/settings', { onboardingSeen: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.settings.onboardingSeen, true);
+    assert.equal(first.getState().settings.onboardingSeen, true);
+  } finally {
+    await first.stop();
+  }
+  const second = new SendKingApp({ dataDir, saveDir: recv, name: '测试机', kind: 'laptop' });
+  await second.start();
+  t.after(async () => {
+    await second.stop();
+  });
+  assert.notEqual(second.port, port1);
+  assert.equal(second.getState().settings.onboardingSeen, true, 'onboardingSeen must survive restart on a new port');
+});
+
+test('v1.3.0 主题预设：随系统 / 明亮 / 黑暗 / 清新，含服务端持久化与原生标题栏同步', async (t) => {
+  const root = path.join(__dirname, '..');
+  const { Store, THEMES } = require('../src/main/config');
+  const css = fs.readFileSync(path.join(root, 'src', 'renderer', 'styles.css'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const preloadSrc = fs.readFileSync(path.join(root, 'src', 'main', 'preload.js'), 'utf8');
+  const httpSrc = fs.readFileSync(path.join(root, 'src', 'main', 'http.js'), 'utf8');
+
+  assert.deepEqual(THEMES, ['system', 'light', 'dark', 'fresh']);
+  assert.match(renderer, /const THEME_VALUES = \['system', 'light', 'dark', 'fresh'\]/);
+  for (const label of ['随系统', '明亮', '黑暗', '清新']) {
+    assert.ok(renderer.includes(`'${label}'`), `missing theme label ${label}`);
+  }
+  assert.match(renderer, /role="radiogroup"/);
+  assert.match(renderer, /data-action="set-theme" data-theme="\$\{value\}"/);
+  assert.match(renderer, /case 'set-theme'/);
+  assert.match(renderer, /function applyTheme\(theme, opts = \{\}\)/);
+  assert.match(renderer, /document\.documentElement\.dataset\.theme =/);
+  // CSS：显式深色块 + 清新块 + 默认跟随系统的深色媒体查询排除 light/fresh
+  assert.match(css, /:root\[data-theme="dark"\]\s*\{/);
+  assert.match(css, /:root\[data-theme="fresh"\]\s*\{/);
+  assert.match(css, /:root:not\(\[data-theme="light"\]\):not\(\[data-theme="fresh"\]\)/);
+  assert.match(css, /\.theme-picker\s*\{/);
+  assert.match(css, /\.theme-option\s*\{/);
+  // 原生层：主题同步到 titleBarOverlay 与窗口背景，preload 暴露 setTheme
+  assert.match(mainSrc, /function applyNativeTheme\(theme\)/);
+  assert.match(mainSrc, /ipcMain\.on\('app:set-theme'/);
+  assert.match(mainSrc, /applyNativeTheme\(sk\.store\.get\(\)\.theme\)/);
+  assert.match(mainSrc, /win\.setTitleBarOverlay\(overlayColors\(\)\)/);
+  assert.match(preloadSrc, /setTheme: \(theme\) => ipcRenderer\.send\('app:set-theme', theme\)/);
+  assert.match(httpSrc, /'theme',\s*'onboardingSeen'/);
+
+  // 存储：默认 system，合法值落盘，非法值忽略
+  const dir = path.join(ROOT, 'v130-theme');
+  const saveDir = path.join(ROOT, 'v130-theme-recv');
+  fs.mkdirSync(saveDir, { recursive: true });
+  const st = new Store(dir, { name: '测试机', saveDir });
+  assert.equal(st.get().theme, 'system');
+  assert.equal(st.update({ theme: 'neon' }).theme, 'system');
+  assert.equal(st.update({ theme: 'fresh' }).theme, 'fresh');
+  assert.equal(new Store(dir, { name: '测试机', saveDir }).get().theme, 'fresh');
+
+  // 真实 HTTP 往返
+  const dataDir = path.join(ROOT, 'v130-theme-api', 'data');
+  const recv = path.join(ROOT, 'v130-theme-api', 'recv');
+  fs.mkdirSync(recv, { recursive: true });
+  const app1 = new SendKingApp({ dataDir, saveDir: recv, name: '测试机', kind: 'laptop' });
+  await app1.start();
+  t.after(async () => {
+    await app1.stop();
+  });
+  for (const theme of ['dark', 'light', 'fresh', 'system']) {
+    const r = await api(app1, 'POST', '/api/settings', { theme });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.settings.theme, theme);
+    assert.equal(app1.getState().settings.theme, theme);
+  }
+});
+
+test('v1.3.0 轻量化：零运行时依赖、移除 electron-updater、GPU 并入主进程、裁剪 dxcompiler.dll', async () => {
+  const root = path.join(__dirname, '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const lock = fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const updaterSrc = fs.readFileSync(path.join(root, 'src', 'main', 'updater.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+
+  // 运行时零第三方依赖；electron-updater 已彻底移除
+  assert.ok(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'no runtime dependencies');
+  assert.ok(!pkg.devDependencies['electron-updater']);
+  assert.ok(!lock.includes('node_modules/electron-updater'));
+  assert.doesNotMatch(mainSrc, /electron-updater|electronUpdater/);
+  assert.doesNotMatch(updaterSrc, /electron-updater|electronUpdater/);
+  assert.doesNotMatch(renderer, /electron-updater|mode === 'auto'/);
+  assert.doesNotMatch(updaterSrc, /_bindAuto|_onAutoError|quitAndInstall/);
+  const { UpdateManager } = require('../src/main/updater');
+  assert.equal(new UpdateManager({ currentVersion: '1.3.0', platform: 'win32', portable: true, netFetch: async () => {} }).getState().mode, 'portable');
+  assert.equal(new UpdateManager({ currentVersion: '1.3.0', platform: 'android', apk: true, netFetch: async () => {} }).getState().mode, 'apk');
+  assert.equal(new UpdateManager({ currentVersion: '1.3.0', platform: 'darwin', netFetch: async () => {} }).getState().mode, 'manual');
+
+  // GPU 进程内合并：4 个进程 → 3 个
+  assert.match(mainSrc, /app\.commandLine\.appendSwitch\('in-process-gpu'\)/);
+
+  // 打包钩子：win32 删除 dxcompiler.dll（约 24.6MB），其它平台不动
+  assert.equal(pkg.build.afterPack, './scripts/after-pack.cjs');
+  assert.equal(pkg.build.asar, true);
+  assert.equal(pkg.build.compression, 'maximum');
+  const hook = require('../scripts/after-pack.cjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-afterpack-'));
+  try {
+    const dll = path.join(tmp, 'dxcompiler.dll');
+    fs.writeFileSync(dll, Buffer.alloc(128));
+    await hook({ electronPlatformName: 'darwin', appOutDir: tmp });
+    assert.equal(fs.existsSync(dll), true, 'non-win32 keeps dxcompiler.dll');
+    await hook({ electronPlatformName: 'win32', appOutDir: tmp });
+    assert.equal(fs.existsSync(dll), false, 'win32 strips dxcompiler.dll');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

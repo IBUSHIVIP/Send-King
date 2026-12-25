@@ -1,7 +1,7 @@
 {
   "name": "send-king",
   "productName": "Send King",
-  "version": "1.2.9",
+  "version": "1.3.0",
   "description": "Send King — 打开即入圈的跨端局域网文件互传工具（Windows / macOS / Linux / Android / iOS）",
   "main": "src/main/main.js",
   "private": true,
@@ -22,9 +22,6 @@
     "contrast": "node scripts/contrast.mjs src/renderer/styles.css",
     "mobile:prepare": "node scripts/build-mobile.mjs",
     "mobile:sync": "node scripts/build-mobile.mjs && cap sync"
-  },
-  "dependencies": {
-    "electron-updater": "6.8.11"
   },
   "devDependencies": {
     "@capacitor/android": "9.2.1",
@@ -51,6 +48,7 @@
       "package.json"
     ],
     "asar": true,
+    "afterPack": "./scripts/after-pack.cjs",
     "compression": "maximum",
     "electronLanguages": [
       "zh-CN",

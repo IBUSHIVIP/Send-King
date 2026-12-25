@@ -36,7 +36,7 @@ class SendKingApp {
     this._tickTimer = null;
     this._startedAt = Date.now();
     this._stopped = false;
-    // 默认使用 GitHub Releases 检查更新；桌面端 main.js 会替换成 electron-updater 驱动
+    // 默认使用 GitHub Releases 检查更新；桌面端 main.js 会注入基于 Chromium net.fetch 的更新器
     this.updater =
       opts.updater ||
       new UpdateManager({
@@ -276,6 +276,8 @@ class SendKingApp {
         saveDir: s.saveDir,
         stealth: !!s.stealth,
         autoAcceptTrusted: !!s.autoAcceptTrusted,
+        theme: s.theme || 'system',
+        onboardingSeen: !!s.onboardingSeen,
         trusted: s.trusted.map((t) => ({ id: t.id, name: t.name })),
       },
       notice: this.notice,

@@ -115,7 +115,7 @@
 
 /* ---------- Tokens: 深色（跟随系统） ---------- */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-theme="fresh"]) {
     --bg: #000000;
     --bg-2: #1c1c1e;
     --bg-grouped: #000000;
@@ -175,6 +175,143 @@
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
     --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.6);
   }
+}
+
+/* ---------- Tokens: 显式深色（设置里固定「黑暗」时，不依赖系统配色） ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-2: #1c1c1e;
+  --bg-grouped: #000000;
+  --bg-cell: #1c1c1e;
+  --bg-elevated: #1c1c1e;
+  --label: #ffffff;
+  --label-2: rgba(235, 235, 245, 0.62);
+  --label-3: rgba(235, 235, 245, 0.3);
+  --label-4: rgba(235, 235, 245, 0.16);
+  --placeholder: rgba(235, 235, 245, 0.6);
+  --separator: rgba(84, 84, 88, 0.6);
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.24);
+  --switch-off: #39393d;
+  --segment-selected: #636366;
+  --segment-track: rgba(118, 118, 128, 0.24);
+  --accent: #0a84ff;
+  --accent-fill: #0974df;
+  --accent-text: #4da3ff;
+  --red: #ff453a;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --gray: #8e8e93;
+  --green-text: #4cd964;
+  --red-text: #ff6961;
+  --gold-text: #ffb340;
+  --gold-bg: #2a2113;
+  --green-bg: rgba(48, 209, 88, 0.18);
+  --red-bg: rgba(255, 69, 58, 0.18);
+  --accent-bg: rgba(10, 132, 255, 0.2);
+  --danger-fill: #b3261e;
+  --glass-bg: rgba(28, 28, 30, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --stage-bg: radial-gradient(circle at 50% 42%, #1a2f52 0%, #101f3a 44%, #0a1221 78%, #0b0f18 100%);
+  --stage-border: rgba(255, 255, 255, 0.08);
+  --stage-dots: rgba(120, 170, 255, 0.16);
+  --stage-ring: rgba(100, 166, 255, 0.42);
+  --stage-ring-glow: rgba(10, 132, 255, 0.1);
+  --stage-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 44px rgba(0, 0, 0, 0.35);
+  --stage-status-bg: rgba(28, 28, 30, 0.88);
+  --node-bg: linear-gradient(180deg, #272c37 0%, #1b2029 100%);
+  --node-bg-solid: #1e232d;
+  --node-border: rgba(255, 255, 255, 0.1);
+  --node-shadow: 0 12px 26px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --node-shadow-hover: 0 16px 34px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --node-name: #ffffff;
+  --node-status: rgba(235, 235, 245, 0.7);
+  --node-icon-bg: linear-gradient(180deg, rgba(10, 132, 255, 0.3) 0%, rgba(10, 132, 255, 0.16) 100%);
+  --node-icon-fg: #9cc9ff;
+  --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --node-self-bg: linear-gradient(180deg, #28354d 0%, #1c273c 100%);
+  --node-ring-gap: #121722;
+  --node-ring-color: #0a84ff;
+  --node-badge-bg: #2c2c2e;
+  --ring-track: rgba(235, 235, 245, 0.22);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
+  --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Tokens: 显式明亮（系统为深色时也固定浅色） ---------- */
+:root[data-theme="light"] { color-scheme: light; }
+
+/* ---------- Tokens: 清新（浅色薄荷绿，固定浅色） ---------- */
+:root[data-theme="fresh"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-2: #f0f7f4;
+  --bg-grouped: #f0f7f4;
+  --bg-cell: #ffffff;
+  --bg-elevated: #f0f7f4;
+
+  --label: #0f1f1a;
+  --label-2: rgba(24, 58, 46, 0.74);
+  --label-3: rgba(24, 58, 46, 0.32);
+  --label-4: rgba(24, 58, 46, 0.18);
+  --placeholder: rgba(24, 58, 46, 0.72);
+  --separator: rgba(24, 58, 46, 0.24);
+
+  --fill: rgba(22, 101, 80, 0.16);
+  --fill-2: rgba(22, 101, 80, 0.09);
+  --switch-off: #dbe9e3;
+  --segment-selected: #ffffff;
+  --segment-track: rgba(22, 101, 80, 0.1);
+
+  --accent: #0f9d7a;
+  --accent-fill: #0b8064;
+  --accent-text: #0a6b55;
+  --red: #e5484d;
+  --green: #18a058;
+  --orange: #e08a00;
+  --gray: #7b8f88;
+
+  --green-text: #146c43;
+  --red-text: #b42318;
+  --gold-text: #7a4d00;
+  --gold-bg: #fff2d6;
+  --green-bg: rgba(24, 160, 88, 0.14);
+  --red-bg: rgba(229, 72, 77, 0.1);
+  --accent-bg: rgba(15, 157, 122, 0.12);
+  --danger-fill: #b42318;
+
+  --glass-bg: rgba(255, 255, 255, 0.74);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-highlight: rgba(255, 255, 255, 0.75);
+
+  --stage-bg: radial-gradient(circle at 50% 42%, #ffffff 0%, #effaf5 40%, #dbf3ea 74%, #eef9f4 100%);
+  --stage-border: rgba(15, 60, 48, 0.08);
+  --stage-dots: rgba(15, 157, 122, 0.16);
+  --stage-ring: rgba(15, 157, 122, 0.4);
+  --stage-ring-glow: rgba(15, 157, 122, 0.08);
+  --stage-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 16px 40px rgba(10, 90, 70, 0.1);
+  --stage-status-bg: rgba(255, 255, 255, 0.9);
+
+  --node-bg: linear-gradient(180deg, #ffffff 0%, #f4fbf8 100%);
+  --node-bg-solid: #ffffff;
+  --node-border: rgba(15, 60, 48, 0.12);
+  --node-shadow: 0 10px 24px rgba(10, 90, 70, 0.12), 0 2px 6px rgba(10, 90, 70, 0.06), inset 0 1px 0 #ffffff;
+  --node-shadow-hover: 0 16px 30px rgba(10, 90, 70, 0.17), 0 4px 10px rgba(10, 90, 70, 0.09), inset 0 1px 0 #ffffff;
+  --node-name: #102a22;
+  --node-status: #3f5a52;
+  --node-icon-bg: linear-gradient(180deg, #e6faf2 0%, #d2f3e6 100%);
+  --node-icon-fg: #0a6b55;
+  --node-icon-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(10, 90, 70, 0.08);
+  --node-self-bg: linear-gradient(180deg, #ffffff 0%, #e9faf3 100%);
+  --node-ring-gap: #ffffff;
+  --node-ring-color: #0f9d7a;
+  --node-badge-bg: #ffffff;
+  --ring-track: rgba(22, 101, 80, 0.2);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px rgba(10, 90, 70, 0.08);
+  --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.24);
 }
 
 /* ---------- Base ---------- */
@@ -1392,6 +1529,53 @@ button, input { font-family: inherit; color: inherit; }
 .set-row-value { font-size: var(--text-footnote); color: var(--label-2); max-width: 56%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .set-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
+/* 主题选择（圆角分段控件：随系统 / 明亮 / 黑暗 / 清新） */
+.theme-row { flex-wrap: wrap; row-gap: 10px; }
+.theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--segment-track);
+  flex: 0 0 auto;
+}
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--label-2);
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.theme-option:hover { color: var(--label); }
+.theme-option[aria-checked="true"] {
+  background: var(--segment-selected);
+  color: var(--label);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+.theme-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.theme-swatch--system { background: linear-gradient(135deg, #ffffff 0 50%, #1c1c1e 50% 100%); }
+.theme-swatch--light { background: linear-gradient(135deg, #ffffff 0 52%, #007aff 52% 100%); }
+.theme-swatch--dark { background: linear-gradient(135deg, #1c1c1e 0 52%, #0a84ff 52% 100%); }
+.theme-swatch--fresh { background: linear-gradient(135deg, #eafaf3 0 50%, #0f9d7a 50% 100%); }
+
 /* 软件更新 */
 .upd-detail { flex-direction: column; align-items: stretch; gap: 8px; }
 .upd-meta { font-size: var(--text-footnote); color: var(--label-2); font-variant-numeric: tabular-nums; }
@@ -1455,7 +1639,7 @@ button, input { font-family: inherit; color: inherit; }
   }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-theme="fresh"]) {
     --label-2: rgba(235, 235, 245, 0.86);
     --separator: rgba(235, 235, 245, 0.6);
   }
@@ -1503,6 +1687,8 @@ button, input { font-family: inherit; color: inherit; }
   @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
   .field--inline { width: 150px; }
   .set-row-value { max-width: 50%; }
+  .theme-picker { width: 100%; }
+  .theme-option { flex: 1 1 0; padding: 0 6px; }
 }
 
 @media (max-width: 460px) {

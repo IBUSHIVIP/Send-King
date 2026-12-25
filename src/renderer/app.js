@@ -216,6 +216,33 @@
     },
   ];
   const ONBOARD_KEY = 'sk.onboarding.v1';
+  const THEME_KEY = 'sk.theme';
+  const THEME_VALUES = ['system', 'light', 'dark', 'fresh'];
+  let appliedTheme = '';
+  let sentNativeTheme = '';
+
+  /** 应用主题预设：写入 <html data-theme>，并通知 Electron 同步原生标题栏配色。 */
+  function applyTheme(theme, opts = {}) {
+    const next = THEME_VALUES.includes(theme) ? theme : 'system';
+    if (next !== appliedTheme) {
+      appliedTheme = next;
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        /* ignore */
+      }
+    }
+    const notifyNative = opts.notifyNative !== false;
+    if (notifyNative && IS_ELECTRON && sentNativeTheme !== next && window.sendking && typeof window.sendking.setTheme === 'function') {
+      sentNativeTheme = next;
+      try {
+        window.sendking.setTheme(next);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 
   // -------------------------------------------------------------------- state
   const IS_ELECTRON = !!(window.sendking && window.sendking.isElectron);
@@ -227,6 +254,13 @@
   document.body.classList.toggle('is-mobile', IS_MOBILE);
 
   const APK_BRIDGE = IS_MOBILE && /Android/i.test(navigator.userAgent || '') ? window.SendKingAndroid : null;
+
+  // 首帧先用本地缓存的主题，避免等待 SSE 状态时闪一下默认主题；真正的来源是服务端 settings.theme
+  try {
+    applyTheme(localStorage.getItem(THEME_KEY) || 'system', { notifyNative: false });
+  } catch {
+    applyTheme('system', { notifyNative: false });
+  }
 
   // Android 17（API 37）起必须获得「本地网络」运行时权限，否则局域网发现 / 传输会被系统拦截
   function localNetworkBlocked() {
@@ -427,6 +461,7 @@
     }
 
     firstState = false;
+    if (next.settings) applyTheme(next.settings.theme || 'system');
     render();
   }
 
@@ -1214,6 +1249,8 @@
   let onboardReturnFocus = null;
 
   function onboardingSeen() {
+    // 服务端 settings 才是持久来源：桌面端每次启动端口不同，按 origin 隔离的 localStorage 会丢失
+    if (state && state.settings && state.settings.onboardingSeen) return true;
     try {
       return localStorage.getItem(ONBOARD_KEY) === '1';
     } catch {
@@ -1222,11 +1259,13 @@
   }
 
   function markOnboardingSeen() {
+    if (state && state.settings) state.settings.onboardingSeen = true;
     try {
       localStorage.setItem(ONBOARD_KEY, '1');
     } catch {
       /* ignore */
     }
+    api('POST', '/api/settings', { onboardingSeen: true });
   }
 
   function maybeAutoOnboarding() {
@@ -1500,7 +1539,24 @@
            .join('')}</div>`
       : '';
 
+    const theme = THEME_VALUES.includes(s.theme) ? s.theme : 'system';
+    const themeOption = (value, label) =>
+      `<button class="theme-option" type="button" role="radio" aria-checked="${theme === value}" data-action="set-theme" data-theme="${value}"><span class="theme-swatch theme-swatch--${value}" aria-hidden="true"></span><span>${label}</span></button>`;
+
     root.innerHTML = `
+      <h2 class="list-section-header">外观</h2>
+      <div class="list">
+        <div class="list-row theme-row">
+          <div class="set-row-main">
+            <span class="set-row-title" id="lbl-theme">主题</span>
+            <span class="set-row-desc">随系统自动切换，或固定为你喜欢的配色</span>
+          </div>
+          <div class="theme-picker" role="radiogroup" aria-labelledby="lbl-theme">
+            ${themeOption('system', '随系统')}${themeOption('light', '明亮')}${themeOption('dark', '黑暗')}${themeOption('fresh', '清新')}
+          </div>
+        </div>
+      </div>
+
       <h2 class="list-section-header">本机</h2>
       <div class="list">
         <div class="list-row">
@@ -1583,7 +1639,7 @@
     }
     const st = u.status || 'idle';
     const apkMode = u.mode === 'apk';
-    const inApp = u.mode === 'auto' || u.mode === 'portable' || apkMode;
+    const inApp = u.mode === 'portable' || apkMode;
     let desc = '';
     let action = '';
     if (st === 'idle') {
@@ -1813,6 +1869,27 @@
         }
         break;
       }
+      case 'set-theme': {
+        const nextTheme = el.dataset.theme;
+        const curTheme = (state.settings && state.settings.theme) || 'system';
+        if (!THEME_VALUES.includes(nextTheme) || nextTheme === curTheme) break;
+        // 先即时预览，再持久化；失败则回滚
+        state.settings.theme = nextTheme;
+        applyTheme(nextTheme);
+        sigs.settings = '';
+        renderSettings();
+        const chosen = $(`[data-action="set-theme"][data-theme="${nextTheme}"]`);
+        if (chosen) chosen.focus({ preventScroll: true });
+        const res = await api('POST', '/api/settings', { theme: nextTheme });
+        if (!res.ok) {
+          state.settings.theme = curTheme;
+          applyTheme(curTheme);
+          sigs.settings = '';
+          renderSettings();
+          showToast('主题切换失败，请重试', 'error');
+        }
+        break;
+      }
       case 'toggle-setting': {
         const key = el.dataset.setting;
         const cur = !!state.settings[key];
@@ -1867,7 +1944,7 @@
       }
       case 'download-update': {
         const u = state.update || {};
-        if (u.mode === 'auto' || u.mode === 'portable' || u.mode === 'apk') {
+        if (u.mode === 'portable' || u.mode === 'apk') {
           const res = await api('POST', '/api/update/download');
           if (!res.ok) await toastError(res);
           else if (u.mode === 'portable') showToast('已开始下载更新，完成后可一键重启更新', 'info');

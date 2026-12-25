@@ -244,7 +244,7 @@ async function handleApi(app, req, res, url, method) {
   if (method === 'POST' && p === '/api/settings') {
     const body = await readJsonBody(req);
     const patch = {};
-    for (const k of ['deviceName', 'saveDir', 'stealth', 'autoAcceptTrusted']) {
+    for (const k of ['deviceName', 'saveDir', 'stealth', 'autoAcceptTrusted', 'theme', 'onboardingSeen']) {
       if (body[k] !== undefined) patch[k] = body[k];
     }
     app.updateSettings(patch);

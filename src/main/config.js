@@ -48,6 +48,9 @@ function detectKind() {
   return 'laptop';
 }
 
+/** 主题预设：随系统 / 明亮 / 黑暗 / 清新（与渲染层 data-theme 取值一致）。 */
+const THEMES = ['system', 'light', 'dark', 'fresh'];
+
 /** Persistent settings + transfer history for one device. */
 class Store {
   constructor(dataDir, opts = {}) {
@@ -64,6 +67,8 @@ class Store {
       saveDir: opts.saveDir || process.env.SK_SAVE_DIR || defaultSaveDir(opts.desktopDir),
       stealth: false,
       autoAcceptTrusted: false,
+      theme: 'system',
+      onboardingSeen: false,
       trusted: [],
     };
 
@@ -112,6 +117,8 @@ class Store {
     }
     if (typeof patch.stealth === 'boolean') s.stealth = patch.stealth;
     if (typeof patch.autoAcceptTrusted === 'boolean') s.autoAcceptTrusted = patch.autoAcceptTrusted;
+    if (typeof patch.theme === 'string' && THEMES.includes(patch.theme)) s.theme = patch.theme;
+    if (typeof patch.onboardingSeen === 'boolean') s.onboardingSeen = patch.onboardingSeen;
     this._save();
     return s;
   }
@@ -143,4 +150,4 @@ class Store {
   }
 }
 
-module.exports = { Store, defaultSaveDir, legacySaveDir };
+module.exports = { Store, THEMES, defaultSaveDir, legacySaveDir };

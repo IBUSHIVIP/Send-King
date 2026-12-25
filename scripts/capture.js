@@ -309,6 +309,16 @@ console.log('A 取得发送权并添加文件…');
   await clickIn(wins.A, '.nav-item[data-view="settings"]');
   await waitDom(wins.A, () => !!document.querySelector('#settings-root #set-name'));
   await shot(wins.A, '12-settings-light.png', 600);
+  // v1.3.0：设置页外观分组 → 切换到「清新」主题截图，再切回「随系统」
+  await clickIn(wins.A, '[data-action="set-theme"][data-theme="fresh"]');
+  await waitDom(wins.A, () => document.documentElement.dataset.theme === 'fresh');
+  await waitFor(() => st('A').settings.theme === 'fresh', 6000, 60, 'fresh theme persisted');
+  await sleep(700);
+  await shot(wins.A, '19-theme-fresh-light.png', 700);
+  await clickIn(wins.A, '[data-action="set-theme"][data-theme="system"]');
+  await waitDom(wins.A, () => document.documentElement.dataset.theme === 'system');
+  await waitFor(() => st('A').settings.theme === 'system', 6000, 60, 'system theme restored');
+  await sleep(500);
   await clickIn(wins.A, '.nav-item[data-view="circle"]');
   // 等发送完成的瞬时提示（toast / 气泡绿色高亮）自然消失，再截深色稳定态
   await sleep(3600);

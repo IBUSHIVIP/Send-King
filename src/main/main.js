@@ -15,6 +15,9 @@ const { UpdateManager } = require('./updater');
 // 界面与节点 API 只在本机回环通信；系统代理 / VPN 客户端不应拦截这些请求，
 // 否则「开了梯子」时窗口打不开或设备间传文件失败。局域网点对点调用走 node:http 直连。
 app.commandLine.appendSwitch('no-proxy-server');
+// 轻量化：GPU 线程并入主进程，省掉一个独立 GPU 进程（任务管理器中 4 → 3 个进程）；
+// 本应用只有少量 CSS 动画，不需要独立 GPU 进程的开销。
+app.commandLine.appendSwitch('in-process-gpu');
 
 let win = null;
 let sk = null;
@@ -72,6 +75,28 @@ function overlayColors() {
     symbolColor: nativeTheme.shouldUseDarkColors ? '#ffffff' : '#1d1d1f',
     height: 44,
   };
+}
+
+const THEME_VALUES = new Set(['system', 'light', 'dark', 'fresh']);
+
+/** Keep Electron's native chrome (Windows 标题栏按钮、窗口底色) in sync with the in-app theme. */
+function applyNativeTheme(theme) {
+  // 截图脚本用 SK_THEME 固定明暗，不让应用内设置覆盖
+  if (process.env.SK_THEME === 'dark' || process.env.SK_THEME === 'light') return;
+  const next = THEME_VALUES.has(theme) ? theme : 'system';
+  nativeTheme.themeSource = next === 'dark' ? 'dark' : next === 'system' ? 'system' : 'light';
+  if (win && !win.isDestroyed()) {
+    try {
+      win.setTitleBarOverlay(overlayColors());
+    } catch {
+      /* ignore */
+    }
+    try {
+      win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#000000' : next === 'fresh' ? '#f0f7f4' : '#f2f2f7');
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 async function createMainWindow(port) {
@@ -163,6 +188,7 @@ function registerIpc() {
     version: app.getVersion(),
     platform: process.platform,
   }));
+  ipcMain.on('app:set-theme', (_e, theme) => applyNativeTheme(String(theme || 'system')));
 }
 
 function createUpdater(sk) {
@@ -170,21 +196,10 @@ function createUpdater(sk) {
   // 真实文件路径在 PORTABLE_EXECUTABLE_FILE 里。它没有 NSIS 安装通道，走自带的
   // 「下载新 exe → 退出 → 原地替换 → 重启」流程。
   const portable = process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
-  let electronUpdater = null;
-  if (app.isPackaged && !portable) {
-    try {
-      // 打包后的应用由 electron-builder 生成 app-update.yml（指向 GitHub Releases）
-      const { autoUpdater } = require('electron-updater');
-      electronUpdater = autoUpdater;
-    } catch {
-      electronUpdater = null;
-    }
-  }
   return new UpdateManager({
     currentVersion: app.getVersion(),
     platform: process.platform,
     arch: process.arch,
-    electronUpdater,
     portable,
     // 更新检查与下载走 Chromium 网络栈，才能信任系统证书库里的加速器 / 代理根证书
     netFetch: (url, init) => net.fetch(url, init),
@@ -211,6 +226,7 @@ async function boot() {
   process.env.SK_VERSION = app.getVersion();
   sk = new SendKingApp({ dataDir, desktopDir: app.getPath('desktop') });
   const { port } = await sk.start();
+  applyNativeTheme(sk.store.get().theme);
   const updater = sk.setUpdater(createUpdater(sk));
   registerIpc();
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);

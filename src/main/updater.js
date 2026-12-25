@@ -92,8 +92,6 @@ function pickAsset(assets = [], platform, arch = 'x64') {
 /**
  * In-app update manager.
  *
- * - mode "auto"     : Electron packaged builds, driven by electron-updater
- *                     (downloads + silent install, no uninstall needed).
  * - mode "portable" : Windows 免安装单文件版。从 GitHub Releases 下载新的
  *                     portable exe，退出后由批处理脚本原地替换旧文件并重启，
  *                     无需安装 / 卸载。
@@ -107,7 +105,6 @@ class UpdateManager {
     currentVersion,
     platform = process.platform,
     arch = process.arch,
-    electronUpdater = null,
     portable = false,
     apk = false,
     updateDir = '',
@@ -122,9 +119,8 @@ class UpdateManager {
     this.arch = arch;
     this.repo = repo;
     this.onChange = onChange;
-    this.auto = electronUpdater || null;
-    this.portable = !!portable && !this.auto;
-    this.apk = !!apk && !this.auto && !this.portable;
+    this.portable = !!portable;
+    this.apk = !!apk && !this.portable;
     this.customUpdateDir = updateDir || '';
     this.onQuit = onQuit;
     this._downloadedFile = '';
@@ -135,7 +131,7 @@ class UpdateManager {
     this._release = null;
     this.state = {
       status: 'idle', // idle | checking | not-available | available | downloading | downloaded | error
-      mode: this.auto ? 'auto' : this.portable ? 'portable' : this.apk ? 'apk' : 'manual',
+      mode: this.portable ? 'portable' : this.apk ? 'apk' : 'manual',
       currentVersion: this.currentVersion,
       latestVersion: '',
       notes: '',
@@ -150,7 +146,6 @@ class UpdateManager {
       platform,
       arch,
     };
-    if (this.auto) this._bindAuto();
   }
 
   getState() {
@@ -164,74 +159,6 @@ class UpdateManager {
     } catch {
       /* ignore */
     }
-  }
-
-  _bindAuto() {
-    const a = this.auto;
-    try {
-      a.autoDownload = false;
-      a.autoInstallOnAppQuit = true;
-      a.allowPrerelease = false;
-    } catch {
-      /* ignore */
-    }
-    a.on('update-available', (info) => {
-      const files = Array.isArray(info && info.files) ? info.files : [];
-      const size = files.reduce((n, f) => n + (Number(f.size) || 0), 0);
-      this._patch({
-        status: 'available',
-        mode: 'auto',
-        latestVersion: String((info && info.version) || ''),
-        notes: normalizeNotes(info && info.releaseNotes),
-        publishedAt: (info && info.releaseDate) || '',
-        size,
-        percent: 0,
-        error: '',
-        checkedAt: Date.now(),
-      });
-    });
-    a.on('update-not-available', (info) => {
-      this._patch({
-        status: 'not-available',
-        latestVersion: String((info && info.version) || this.currentVersion),
-        percent: 0,
-        error: '',
-        checkedAt: Date.now(),
-      });
-    });
-    a.on('download-progress', (p) => {
-      const percent = Math.max(0, Math.min(100, Math.round(Number(p && p.percent) || 0)));
-      this._patch({ status: 'downloading', percent });
-    });
-    a.on('update-downloaded', (info) => {
-      this._patch({
-        status: 'downloaded',
-        percent: 100,
-        latestVersion: String((info && info.version) || this.state.latestVersion),
-      });
-    });
-    a.on('error', (err) => {
-      this._onAutoError(err);
-    });
-  }
-
-  async _onAutoError(err) {
-    const msg = String((err && err.message) || err || '更新通道异常').replace(/\s+/g, ' ').slice(0, 200);
-    const prev = this.state.status;
-    if (prev === 'checking' || prev === 'idle') {
-      // 自动更新通道不可用（常见于未签名的 macOS 构建）→ 退回 GitHub Releases 检查
-      try {
-        const rel = await this._githubRelease();
-        this._applyRelease(rel, 'manual');
-        return;
-      } catch (e2) {
-        if (e2 && e2.code === 'NO_RELEASE') {
-          this._patch({ status: 'not-available', mode: 'manual', error: '', checkedAt: Date.now() });
-          return;
-        }
-      }
-    }
-    this._patch({ status: 'error', mode: 'manual', error: msg, checkedAt: Date.now() });
   }
 
   /** Desktop path: Chromium network stack, trusts system-installed root CAs (Steam++, proxies, VPN). */
@@ -365,25 +292,6 @@ class UpdateManager {
   async check() {
     if (this.state.status === 'checking' || this.state.status === 'downloading') return this.getState();
     this._patch({ status: 'checking', error: '', percent: 0 });
-    if (this.auto) {
-      try {
-        await this.auto.checkForUpdates();
-        return this.getState();
-      } catch {
-        /* fall through to the GitHub Releases check (error event may also fire) */
-      }
-      try {
-        const rel = await this._githubRelease();
-        this._applyRelease(rel, 'manual');
-      } catch (e2) {
-        if (e2 && e2.code === 'NO_RELEASE') {
-          this._patch({ status: 'not-available', mode: 'manual', error: '', checkedAt: Date.now() });
-        } else {
-          this._patch({ status: 'error', mode: 'manual', error: String((e2 && e2.message) || e2).slice(0, 160), checkedAt: Date.now() });
-        }
-      }
-      return this.getState();
-    }
     try {
       const rel = await this._githubRelease();
       this._applyRelease(rel, this.portable ? 'portable' : this.apk ? 'apk' : 'manual');
@@ -540,19 +448,6 @@ class UpdateManager {
 
   async download() {
     if (this.state.status !== 'available') return this.getState();
-    if (this.state.mode === 'auto' && this.auto) {
-      this._patch({ status: 'downloading', percent: 0, error: '' });
-      try {
-        await this.auto.downloadUpdate();
-      } catch (err) {
-        this._patch({
-          status: 'error',
-          mode: 'manual',
-          error: `自动下载失败：${String((err && err.message) || err).replace(/\s+/g, ' ').slice(0, 160)}`,
-        });
-      }
-      return this.getState();
-    }
     if ((this.state.mode === 'portable' && this.portable) || (this.state.mode === 'apk' && this.apk)) {
       if (this._downloading) return this.getState();
       if (!this.state.downloadUrl) {
@@ -637,15 +532,7 @@ class UpdateManager {
       // 安装由界面调用 Android 原生桥（FileProvider + 系统安装程序）完成
       return { ok: false, needsNative: true };
     }
-    if (this.state.status !== 'downloaded' || !this.auto) return { ok: false };
-    setImmediate(() => {
-      try {
-        this.auto.quitAndInstall(false, true);
-      } catch {
-        /* ignore */
-      }
-    });
-    return { ok: true };
+    return { ok: false };
   }
 }
 
