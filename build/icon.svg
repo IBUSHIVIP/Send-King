@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7FBFF"/>
+      <stop offset="0.55" stop-color="#E8F3FF"/>
+      <stop offset="1" stop-color="#D4E8FF"/>
+    </linearGradient>
+
+    <linearGradient id="ring2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7FB6FF"/>
+      <stop offset="0.5" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+
+    <linearGradient id="node2" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#5B9BFF"/>
+      <stop offset="0.55" stop-color="#2F6FEF"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+
+    <linearGradient id="fileGold2" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#FFF2B0"/>
+      <stop offset="0.5" stop-color="#FFD45A"/>
+      <stop offset="1" stop-color="#F5A623"/>
+    </linearGradient>
+
+    <linearGradient id="arrowCyan2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E0FBFF"/>
+      <stop offset="0.5" stop-color="#5EE7FF"/>
+      <stop offset="1" stop-color="#22B8E6"/>
+    </linearGradient>
+
+    <!-- Send 紫色渐变 -->
+    <linearGradient id="sendPurple" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C084FC"/>
+      <stop offset="0.5" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#6D28D9"/>
+    </linearGradient>
+
+    <!-- King 金色渐变 -->
+    <linearGradient id="kingGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FEF08A"/>
+      <stop offset="0.45" stop-color="#F59E0B"/>
+      <stop offset="1" stop-color="#D97706"/>
+    </linearGradient>
+
+    <pattern id="dots2" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="2" fill="#93C5FD" opacity="0.55"/>
+    </pattern>
+
+    <clipPath id="ringClip2">
+      <circle cx="256" cy="214" r="146"/>
+    </clipPath>
+
+    <filter id="shadow2" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#1D4ED8" flood-opacity="0.24"/>
+    </filter>
+
+    <filter id="textShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#1E3A8A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- 圆角背景 -->
+  <rect x="20" y="20" width="472" height="472" rx="116" fill="url(#bg2)"/>
+  <rect x="20" y="20" width="472" height="472" rx="116"
+        fill="none" stroke="#BFDBFE" stroke-width="4"/>
+
+  <!-- 圈内点阵 -->
+  <g clip-path="url(#ringClip2)">
+    <rect x="110" y="68" width="292" height="292" fill="url(#dots2)"/>
+  </g>
+
+  <!-- 局域网圆环（缩小并上移） -->
+  <circle cx="256" cy="214" r="146"
+          fill="none" stroke="url(#ring2)" stroke-width="12"
+          filter="url(#shadow2)"/>
+  <circle cx="256" cy="214" r="140"
+          fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="3.5"/>
+
+  <!-- 上方节点：手机 -->
+  <g filter="url(#shadow2)">
+    <circle cx="256" cy="136" r="34" fill="url(#node2)"/>
+    <circle cx="256" cy="136" r="34" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+  </g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round">
+    <rect x="248" y="122" width="16" height="25" rx="4"/>
+    <line x1="254" y1="143" x2="258" y2="143"/>
+  </g>
+
+  <!-- 下方节点：电脑 -->
+  <g filter="url(#shadow2)">
+    <circle cx="256" cy="298" r="38" fill="url(#node2)"/>
+    <circle cx="256" cy="298" r="38" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3"/>
+  </g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="238" y="285" width="36" height="21" rx="4"/>
+    <path d="M228 312 H284"/>
+  </g>
+
+  <!-- 左侧：向下传输箭头 -->
+  <path d="M188 180
+           H198
+           V224
+           H206
+           L192 250
+           L178 224
+           H188 Z"
+        fill="url(#arrowCyan2)"/>
+
+  <!-- 右侧：向上传输箭头 -->
+  <path d="M324 248
+           H314
+           V204
+           H306
+           L320 178
+           L334 204
+           H324 Z"
+        fill="url(#arrowCyan2)"/>
+
+  <!-- 中间金色文件 -->
+  <path d="M230 182
+           H264
+           L282 200
+           V248
+           H230 Z"
+        fill="url(#fileGold2)"
+        stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="2.5"/>
+  <path d="M264 182 V200 H282 Z"
+        fill="#FFF6CC" opacity="0.92"/>
+
+  <g stroke="#8A4B08" stroke-width="5" stroke-linecap="round" opacity="0.88">
+    <line x1="242" y1="208" x2="270" y2="208"/>
+    <line x1="242" y1="220" x2="274" y2="220"/>
+    <line x1="242" y1="232" x2="262" y2="232"/>
+  </g>
+
+  <!-- 软件名称 Send King -->
+  <text x="256" y="446"
+        text-anchor="middle"
+        font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+        font-size="56"
+        font-weight="800"
+        letter-spacing="1"
+        filter="url(#textShadow)">
+    <tspan fill="url(#sendPurple)">Send </tspan>
+    <tspan fill="url(#kingGold)">King</tspan>
+  </text>
+</svg>

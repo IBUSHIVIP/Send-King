@@ -114,7 +114,7 @@ git push origin main --tags
 | **传输记录** | 按日期分组的收发历史：方向、对象、文件数、首文件名、总大小、时间、送达详情；可「打开」（桌面端）、「清空」 |
 | **设置** | 设备名称、接收保存位置、圈内地址、隐身模式、信任设备自动接收、信任设备列表、**软件更新**、关于（版本 / 设备 ID / 发现端口 / 仓库地址） |
 
-UI 按 Apple Human Interface Guidelines 设计：系统字体栈、分组列表、玻璃材质侧栏与标签栏、Apple 蓝强调色、深色模式与窄屏自适应、`prefers-reduced-motion` 降级；文字与状态对比度全部 ≥ 4.5:1（`npm run contrast` 校验）。应用图标为蓝色对角渐变底 + 轨道环 / 卫星点 + 白色圆形徽章 + 蓝色皇冠（`scripts/make_icons.py` 生成桌面 / Android / iOS 全套图标及启动页）。
+UI 按 Apple Human Interface Guidelines 设计：系统字体栈、分组列表、玻璃材质侧栏与标签栏、Apple 蓝强调色、深色模式与窄屏自适应、`prefers-reduced-motion` 降级；文字与状态对比度全部 ≥ 4.5:1（`npm run contrast` 校验）。应用图标以 `build/icon.svg` 为唯一源文件（浅蓝渐变圆角底、蓝色局域网圆环、手机 / 电脑节点、上下传输箭头、中间金色文件与底部紫金渐变 Send King 字标），由 `scripts/make_icons.cjs`（Electron / Chromium 离屏渲染，无需 Python）生成桌面 / Android / iOS 全套图标、自适应图标与启动页。
 
 ## 截图
 
@@ -197,20 +197,20 @@ $env:SK_DATA_DIR="$env:TEMP\sk-demo-c"; $env:SK_NAME='办公 PC'; $env:SK_KIND='
 │  ├─ main/                 桌面 Electron 主进程 + 共享协议核心（CJS，零第三方运行时依赖，除 electron-updater）
 │  │  main.js / preload.js / standalone.js
 │  │  app.js / http.js / discovery.js / token.js / transfer.js / config.js / util.js / updater.js / version.js
-│  ├─ renderer/             共享界面（无框架）：index.html / styles.css / app.js
+│  ├─ renderer/             共享界面（无框架）：index.html / styles.css / app.js / brand.png
 │  └─ mobile/
 │     ├─ shell/index.html   Capacitor 启动壳（探测本地服务并跳转）
 │     └─ node/index.js      移动端 Node 运行时入口（bridge.datadir → SendKingApp）
 ├─ scripts/
 │  ├─ build-mobile.mjs      组装移动端 webDir + nodejs 项目（mobile:prepare）
 │  ├─ ci-set-version.mjs    CI 同步版本号到 Android / iOS 工程
-│  ├─ make_icons.py         生成桌面 / Android / iOS 图标
+│  ├─ make_icons.cjs        以 build/icon.svg 为源生成桌面 / Android / iOS 图标与启动页
 │  ├─ capture.js            Electron 截图验收脚本
 │  └─ contrast.mjs          Apple HIG 对比度与 token 校验
 ├─ android/                 Capacitor Android 工程（含 MulticastLock、签名配置、sendking-release.keystore）
 ├─ ios/                     Capacitor iOS 工程（SPM 模式，Info.plist 本地网络权限）
 ├─ capacitor.config.json    appId com.sendking.app，webDir mobile/www，Nodejs 插件 nodeDir=nodejs
-├─ build/                   electron-builder 图标资源（icon.png / icon.ico）
+├─ build/                   electron-builder 图标资源（icon.svg 源文件 / icon.png / icon.ico）
 ├─ .github/workflows/release.yml   多端构建与发布流水线（Windows / macOS / Linux / Android / iOS）
 ├─ docs/screenshots/        16 张界面验收截图
 └─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器 / 免安装更新 / Android 应用内更新 + VPN 网卡兼容 + 默认路径测试
@@ -221,7 +221,7 @@ $env:SK_DATA_DIR="$env:TEMP\sk-demo-c"; $env:SK_NAME='办公 PC'; $env:SK_KIND='
 ```powershell
 npm test                 # A/B/C 三实例集成测试（~8s）：发现、发送权 FIFO 排队与顺延、一发多子集、SHA-256 校验、拒绝、取消、隐身、第四台 D 自动入圈；另含移动端 /api/draft/upload、更新器版本比较/安装包选择、VPN 虚拟网卡过滤、桌面默认保存目录迁移与免安装版下载更新测试
 npm run contrast         # Apple HIG 对比度校验（全部 ≥ 4.5:1）
-node scripts\make_icons.py   # 重新生成全套图标（需要 Python + Pillow）
+node scripts\make_icons.cjs   # 重新生成全套图标与启动页（Electron 离屏渲染，无需 Python）
 ```
 
 重新生成界面截图（短暂弹出 4 个真实窗口约 40 秒，结束后自动关闭）：

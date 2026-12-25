@@ -19,9 +19,10 @@ fs.mkdirSync(path.join(nodeDir, 'renderer'), { recursive: true });
 
 // 1) Capacitor 启动壳
 fs.copyFileSync(path.join(root, 'src', 'mobile', 'shell', 'index.html'), path.join(out, 'index.html'));
+fs.copyFileSync(path.join(root, 'src', 'mobile', 'shell', 'brand.png'), path.join(out, 'brand.png'));
 
 // 2) 渲染层（与桌面端同一套界面）
-for (const f of ['index.html', 'styles.css', 'app.js']) {
+for (const f of ['index.html', 'styles.css', 'app.js', 'brand.png']) {
   fs.copyFileSync(path.join(root, 'src', 'renderer', f), path.join(nodeDir, 'renderer', f));
 }
 
