@@ -1059,3 +1059,21 @@ test('v1.4.0 启动自动检查更新弹窗、圆形气泡 Send-圈布局与几�
   }
   assert.ok(rel[0].orbit + rel[0].ghost / 2 <= 0.7, '空圈占位气泡应在圈内');
 });
+
+test('v1.4.1 单实例：重复启动直接退出并把已有窗口恢复聚焦，不再继续 boot', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
+
+  // 第二次启动拿不到单实例锁：只 quit，绝不注册 / 执行 boot（旧版缺少分支保护会继续启动本地服务并报 ERR_FAILED）
+  assert.match(mainSrc, /isPrimaryInstance = app\.requestSingleInstanceLock\(\)/);
+  assert.match(mainSrc, /if \(!isPrimaryInstance\) \{\s*(?:\/\/[^\n]*\n\s*)*app\.quit\(\);\s*\} else \{\s*app\.on\('second-instance', \(\) => focusMainWindow\(\)\);/);
+  assert.equal((mainSrc.match(/app\.whenReady\(\)\.then\(boot\)/g) || []).length, 1);
+  assert.match(mainSrc, /if \(isPrimaryInstance\) \{\s*app\.whenReady\(\)\.then\(boot\)/);
+
+  // 聚焦已有窗口：还原最小化、短暂置顶绕过 Windows 前台锁定、聚焦并移到最上层
+  assert.match(mainSrc, /function focusMainWindow\(\)/);
+  assert.match(mainSrc, /win\.isMinimized\(\)\) win\.restore\(\)/);
+  assert.match(mainSrc, /win\.setAlwaysOnTop\(true\);\s*win\.setAlwaysOnTop\(false\)/);
+  assert.match(mainSrc, /win\.show\(\);\s*win\.focus\(\);\s*if \(process\.platform !== 'darwin'\) \{\s*try \{\s*win\.moveTop\(\);/);
+  assert.match(mainSrc, /app\.focus\(\{ steal: true \}\)/);
+  assert.match(mainSrc, /win\.once\('ready-to-show', \(\) => \{\s*win\.show\(\);\s*if \(focusRequested\) focusMainWindow\(\);/);
+});

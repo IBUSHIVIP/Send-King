@@ -22,6 +22,43 @@ app.commandLine.appendSwitch('no-proxy-server');
 let win = null;
 let sk = null;
 let quitting = false;
+let focusRequested = false;
+
+// 把已有的主窗口带到最前并聚焦。重复启动软件时由 second-instance 事件调用。
+function focusMainWindow() {
+  if (!win || win.isDestroyed()) {
+    // macOS 关闭窗口但应用仍在运行时重新创建窗口；主实例还在启动中则等 ready-to-show 后聚焦
+    focusRequested = true;
+    if (sk && app.isReady()) {
+      createMainWindow(sk.port).catch(() => {});
+    }
+    return;
+  }
+  focusRequested = false;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  if (process.platform === 'win32') {
+    // 绕过 Windows 前台锁定：短暂置顶把窗口升到最前，再恢复普通层级
+    win.setAlwaysOnTop(true);
+    win.setAlwaysOnTop(false);
+  }
+  win.show();
+  win.focus();
+  if (process.platform !== 'darwin') {
+    try {
+      win.moveTop();
+    } catch {
+      /* ignore */
+    }
+  }
+  if (process.platform === 'darwin') {
+    try {
+      app.focus({ steal: true });
+    } catch {
+      /* ignore */
+    }
+  }
+}
 
 // Set the window icon explicitly (not only rely on the exe resource): after a
 // portable in-place update Windows may keep showing the previous icon cached
@@ -32,18 +69,16 @@ const WINDOW_ICON = process.platform === 'win32'
 
 // Two independent instances on one machine are only allowed for tests/screenshots
 // (they pass SK_DATA_DIR / SK_MULTI). Normal launches focus the existing window.
+let isPrimaryInstance = true;
 if (!process.env.SK_DATA_DIR && !process.env.SK_MULTI) {
-  const gotLock = app.requestSingleInstanceLock();
-  if (!gotLock) {
+  isPrimaryInstance = app.requestSingleInstanceLock();
+  if (!isPrimaryInstance) {
+    // 第二个实例绝不能继续执行 boot()：不启动本地服务、不创建窗口、不写设置，
+    // 直接退出；主实例会收到 second-instance 并聚焦已有窗口。
     app.quit();
+  } else {
+    app.on('second-instance', () => focusMainWindow());
   }
-  app.on('second-instance', () => {
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-    }
-  });
 }
 
 if (process.env.SK_THEME === 'dark' || process.env.SK_THEME === 'light') {
@@ -120,7 +155,10 @@ async function createMainWindow(port) {
     },
   });
 
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    win.show();
+    if (focusRequested) focusMainWindow();
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await win.loadURL(`http://127.0.0.1:${port}/`);
   win.on('closed', () => {
@@ -245,25 +283,29 @@ async function boot() {
   }
 }
 
-app.whenReady().then(boot).catch((err) => {
-  dialog.showErrorBox('Send King 启动失败', String((err && err.stack) || err));
-  app.quit();
-});
+if (isPrimaryInstance) {
+  app.whenReady().then(boot).catch((err) => {
+    dialog.showErrorBox('Send King 启动失败', String((err && err.stack) || err));
+    app.quit();
+  });
 
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0 && sk) {
-    createMainWindow(sk.port).catch(() => {});
-  }
-});
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0 && sk) {
+      createMainWindow(sk.port).catch(() => {});
+    } else {
+      focusMainWindow();
+    }
+  });
 
-app.on('window-all-closed', async () => {
-  if (process.platform === 'darwin') return;
-  if (quitting) return;
-  quitting = true;
-  try {
-    if (sk) await sk.stop();
-  } catch {
-    /* ignore */
-  }
-  app.quit();
-});
+  app.on('window-all-closed', async () => {
+    if (process.platform === 'darwin') return;
+    if (quitting) return;
+    quitting = true;
+    try {
+      if (sk) await sk.stop();
+    } catch {
+      /* ignore */
+    }
+    app.quit();
+  });
+}
