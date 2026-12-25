@@ -447,7 +447,10 @@ async function main() {
     icoEntries.push({ size, png: await render('__renderIcon', size, size) });
   }
   fs.writeFileSync(path.join(ROOT, 'build', 'icon.ico'), buildIco(icoEntries));
-  written.push('build/icon.ico');
+  // Runtime window / taskbar icon on Windows (bundled inside the app; Explorer's
+  // taskbar icon cache is keyed by the AppID derived from this file's hash).
+  fs.copyFileSync(path.join(ROOT, 'build', 'icon.ico'), path.join(ROOT, 'src', 'main', 'icon.ico'));
+  written.push('build/icon.ico', 'src/main/icon.ico');
 
   // ---- in-app brand marks ----
   const brandPng = await render('__renderIcon', 256, 256);

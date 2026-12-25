@@ -647,3 +647,18 @@ test('v1.2.5 设备名称：优先读取原生真实设备名，自动迁移旧�
   assert.match(mobileNode, /SK_DEVICE_INFO_FILE/);
   assert.doesNotMatch(mobileNode, /SK_NAME\s*=\s*['"]我的手机['"]/);
 });
+
+test('v1.2.7 Windows 任务栏图标：内置窗口图标与图标源同步，AppID 按图标哈希刷新', () => {
+  const root = path.join(__dirname, '..');
+  const buildIco = fs.readFileSync(path.join(root, 'build', 'icon.ico'));
+  const runtimeIco = fs.readFileSync(path.join(root, 'src', 'main', 'icon.ico'));
+  assert.ok(buildIco.length > 10000, 'build/icon.ico should contain the multi-size icon');
+  assert.deepEqual(runtimeIco, buildIco, 'src/main/icon.ico must stay in sync with build/icon.ico');
+
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  assert.match(mainSrc, /icon:\s*WINDOW_ICON/);
+  assert.match(mainSrc, /function windowsAppUserModelId\(\)/);
+  assert.match(mainSrc, /crypto\.createHash\('sha1'\)/);
+  assert.match(mainSrc, /com\.sendking\.app\./);
+  assert.match(mainSrc, /app\.setAppUserModelId\(windowsAppUserModelId\(\)\)/);
+});

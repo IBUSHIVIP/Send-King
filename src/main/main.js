@@ -2,6 +2,8 @@
 
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
 
 // 必须在 require('./app') 之前写入版本号：version.js 在模块首次加载时就会读取它。
 // 否则自动更新重启后，子进程会继承上一版残留的 SK_VERSION 环境变量，界面显示旧版本号。
@@ -17,6 +19,13 @@ app.commandLine.appendSwitch('no-proxy-server');
 let win = null;
 let sk = null;
 let quitting = false;
+
+// Set the window icon explicitly (not only rely on the exe resource): after a
+// portable in-place update Windows may keep showing the previous icon cached
+// under the shared AppUserModelID until Explorer restarts.
+const WINDOW_ICON = process.platform === 'win32'
+  ? path.join(__dirname, 'icon.ico')
+  : path.join(__dirname, '..', 'renderer', 'brand.png');
 
 // Two independent instances on one machine are only allowed for tests/screenshots
 // (they pass SK_DATA_DIR / SK_MULTI). Normal launches focus the existing window.
@@ -38,7 +47,24 @@ if (process.env.SK_THEME === 'dark' || process.env.SK_THEME === 'light') {
   nativeTheme.themeSource = process.env.SK_THEME;
 }
 
-app.setAppUserModelId('com.sendking.app');
+// Windows caches the taskbar button icon by AppUserModelID. Our portable build
+// replaces the exe in place with the same AppID, so Explorer would keep showing
+// the previous version's icon even though the new exe/window icon is correct.
+// Deriving the AppID suffix from the bundled icon means: icon unchanged -> same
+// AppID (taskbar pin/grouping stays stable); icon changed -> fresh AppID and a
+// fresh taskbar icon without clearing the system icon cache.
+function windowsAppUserModelId() {
+  try {
+    const revision = crypto.createHash('sha1').update(fs.readFileSync(WINDOW_ICON)).digest('hex').slice(0, 8);
+    return 'com.sendking.app.' + revision;
+  } catch {
+    return 'com.sendking.app';
+  }
+}
+
+if (process.platform === 'win32') {
+  app.setAppUserModelId(windowsAppUserModelId());
+}
 
 function overlayColors() {
   return {
@@ -56,6 +82,7 @@ async function createMainWindow(port) {
     minHeight: 620,
     show: false,
     title: 'Send King',
+    icon: WINDOW_ICON,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7',
     titleBarStyle: 'hidden',
     titleBarOverlay: overlayColors(),

@@ -114,7 +114,7 @@ git push origin main --tags
 | **传输记录** | 按日期分组的收发历史：方向、对象、文件数、首文件名、总大小、时间、送达详情；可「打开」（桌面端）、「清空」 |
 | **设置** | 设备名称、接收保存位置、圈内地址、隐身模式、信任设备自动接收、信任设备列表、**软件更新**、关于（版本 / 设备 ID / 发现端口 / 仓库地址） |
 
-UI 按 Apple Human Interface Guidelines 设计：系统字体栈、分组列表、玻璃材质侧栏与标签栏、Apple 蓝强调色、深色模式与窄屏自适应、`prefers-reduced-motion` 降级；文字与状态对比度全部 ≥ 4.5:1（`npm run contrast` 校验）。应用图标以 `build/icon.svg` 为唯一源文件（浅蓝渐变圆角底、蓝色局域网圆环、手机 / 电脑节点、上下传输箭头、中间金色文件与底部紫金渐变 Send King 字标），由 `scripts/make_icons.cjs`（Electron / Chromium 离屏渲染，无需 Python）生成桌面 / Android / iOS 全套图标、自适应图标与启动页。
+UI 按 Apple Human Interface Guidelines 设计：系统字体栈、分组列表、玻璃材质侧栏与标签栏、Apple 蓝强调色、深色模式与窄屏自适应、`prefers-reduced-motion` 降级；文字与状态对比度全部 ≥ 4.5:1（`npm run contrast` 校验）。应用图标以 `build/icon.svg` 为唯一源文件（浅蓝渐变圆角底、蓝色局域网圆环、手机 / 电脑节点、上下传输箭头、中间金色文件与底部紫金渐变 Send King 字标），由 `scripts/make_icons.cjs`（Electron / Chromium 离屏渲染，无需 Python）生成桌面 / Android / iOS 全套图标、自适应图标与启动页，并同步内置窗口图标 `src/main/icon.ico`。Windows 窗口图标显式绑定该文件，同时任务栏 AppUserModelID 由图标文件哈希派生：图标不变时 AppID 稳定，图标更新时自动换用新 AppID，避免便携版原地覆盖后任务栏仍显示旧图标缓存。
 
 ## 截图
 
