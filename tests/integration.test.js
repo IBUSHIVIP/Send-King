@@ -1077,3 +1077,157 @@ test('v1.4.1 单实例：重复启动直接退出并把已有窗口恢复聚焦�
   assert.match(mainSrc, /app\.focus\(\{ steal: true \}\)/);
   assert.match(mainSrc, /win\.once\('ready-to-show', \(\) => \{\s*win\.show\(\);\s*if \(focusRequested\) focusMainWindow\(\);/);
 });
+
+test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows+Android 发布范围', async () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src', 'renderer', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const cfgSrc = fs.readFileSync(path.join(root, 'src', 'main', 'config.js'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
+  // ---- 三栏布局：顶部通栏 + 左发送栏 + 中间正圆 Send-圈 + 右侧圈内速览
+  const layoutAt = html.indexOf('class="circle-layout"');
+  const stageAt = html.indexOf('class="stage" id="stage"');
+  const sendAt = html.indexOf('id="send-panel"');
+  const infoAt = html.indexOf('id="info-panel"');
+  assert.ok(layoutAt > 0 && stageAt > layoutAt && sendAt > stageAt && infoAt > sendAt, 'DOM 顺序应为 圈 → 发送栏 → 速览栏（窄屏自然折为单列）');
+  for (const id of ['send-panel', 'info-panel', 'side-overview', 'side-devices', 'side-devices-count', 'side-recent', 'side-body']) {
+    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /id="dock"/);
+  assert.match(html, /id="receiving-dock"/);
+  assert.match(html, /data-action="open-history"/);
+  assert.ok(html.indexOf('id="dock"') > sendAt && html.indexOf('id="dock"') < infoAt, '发送面板 dock 应位于左侧发送栏内');
+
+  // CSS：≥1024px 三栏网格；左栏纵向 dock + 底部常驻发布按钮；窄屏默认单列
+  assert.match(css, /@media \(min-width: 1024px\)\s*\{[\s\S]*?\.circle-layout\s*\{[\s\S]*?grid-template-columns: 216px minmax\(0, 1fr\) 248px;[\s\S]*?grid-template-areas: "send stage info";/);
+  assert.match(css, /\.circle-layout\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;/);
+  assert.match(css, /\.circle-layout > \.stage\s*\{[^}]*height:\s*100%/);
+  assert.match(css, /\.side-panel--left \.dock-card\s*\{[^}]*background:\s*transparent/);
+  assert.match(css, /\.side-panel--left \.dock-foot\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;/);
+  assert.match(css, /\.side-panel--left \.draft-chips\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(css, /\.side-panel--left \.mode-tabs\s*\{[^}]*width:\s*100%/);
+  assert.match(css, /\.side-panel--left \.device-chips\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(css, /\.side-panel--left \.pill\s*\{[^}]*white-space:\s*normal/);
+  assert.match(css, /\.side-body--send\s*\{[^}]*overflow-x:\s*hidden/);
+  assert.match(css, /\.side-device-status\.is-active/);
+  assert.match(css, /\.side-recent-ico\.is-received/);
+
+  // 渲染逻辑：圈内速览由 SSE 状态驱动，按签名增量更新设备与最近传输，不在每次进度推送时重建整栏
+  assert.match(js, /function renderSidePanel\(\)/);
+  assert.match(js, /renderCircle\(\);\s*renderSidePanel\(\);\s*renderDock\(\);/);
+  assert.match(js, /sigs\.sideDevices !== devSig/);
+  assert.match(js, /sigs\.sideRecent !== recentSig/);
+  assert.match(js, /data-select-device="\$\{esc\(device\.id\)\}"/);
+  assert.match(js, /class="side-device is-selectable"/);
+  assert.match(js, /r\.direction === 'received' \? '收到' : '发给'/);
+  assert.match(js, /e\.target\.closest\('\[data-action="open-history"\]'\)/);
+  assert.match(js, /switchView\('history'\)/);
+
+  // ---- Windows 启动优化：便携版按版本缓存解压目录，并保留更新器依赖的 PORTABLE_EXECUTABLE_FILE 与 ExecWait
+  const { patchPortableTemplate } = require('../scripts/patch-portable.cjs');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-portable-template-'));
+  try {
+    const fixture = path.join(tmpDir, 'portable.nsi');
+    fs.writeFileSync(
+      fixture,
+      [
+        '!include "common.nsh"',
+        'Section',
+        '  StrCpy $INSTDIR "$PLUGINSDIR\\app"',
+        '  !ifdef UNPACK_DIR_NAME',
+        '    StrCpy $INSTDIR "$TEMP\\${UNPACK_DIR_NAME}"',
+        '  !endif',
+        '',
+        '  RMDir /r $INSTDIR',
+        '  SetOutPath $INSTDIR',
+        '',
+        '  !insertmacro extractEmbeddedAppPackage',
+        '',
+        '  System::Call \'Kernel32::SetEnvironmentVariable(t, t)i ("PORTABLE_EXECUTABLE_DIR", "$EXEDIR").r0\'',
+        '  System::Call \'Kernel32::SetEnvironmentVariable(t, t)i ("PORTABLE_EXECUTABLE_FILE", "$EXEPATH").r0\'',
+        '  ${StdUtils.GetAllParameters} $R0 0',
+        '',
+        '\tExecWait "$INSTDIR\\${APP_EXECUTABLE_FILENAME} $R0" $0',
+        '  SetErrorLevel $0',
+        '',
+        '  SetOutPath $EXEDIR',
+        '\tRMDir /r $INSTDIR',
+        'SectionEnd',
+        '',
+      ].join('\n')
+    );
+    const r1 = patchPortableTemplate(fixture);
+    assert.equal(r1.patched, true);
+    const out = fs.readFileSync(fixture, 'utf8');
+    assert.match(out, /SENDKING_PORTABLE_CACHE/);
+    assert.match(out, /StrCpy \$INSTDIR "\$LOCALAPPDATA\\SendKing\\app-\$\{VERSION\}"/);
+    assert.match(out, /IfFileExists "\$INSTDIR\\\.sendking-ready" 0 sendking_extract_app/);
+    assert.match(out, /IfFileExists "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}" sendking_cache_ready sendking_extract_app/);
+    assert.match(out, /FileWrite \$9 "\$\{VERSION\}"/);
+    assert.match(out, /sendking_cache_ready:\s*\n\s*System::Call 'Kernel32::SetEnvironmentVariable\(t, t\)i \("PORTABLE_EXECUTABLE_DIR"/);
+    assert.match(out, /PORTABLE_EXECUTABLE_FILE/);
+    assert.match(out, /ExecWait "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\} \$R0" \$0/);
+    const exitPart = out.slice(out.indexOf('SetOutPath $EXEDIR'));
+    assert.doesNotMatch(exitPart, /RMDir \/r \$INSTDIR/, '退出时不再删除缓存目录');
+    assert.equal(patchPortableTemplate(fixture).patched, false, '补丁应幂等');
+    // 实际模板也必须带上补丁（afterPack / CI 构建前都会调用）
+    const real = patchPortableTemplate();
+    assert.ok(real.patched || real.reason === 'already-patched');
+    const realTemplate = fs.readFileSync(require('../scripts/patch-portable.cjs').TEMPLATE, 'utf8');
+    assert.match(realTemplate, /SENDKING_PORTABLE_CACHE/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  const afterPackSrc = fs.readFileSync(path.join(root, 'scripts', 'after-pack.cjs'), 'utf8');
+  assert.match(afterPackSrc, /require\('\.\/patch-portable\.cjs'\)/);
+  assert.match(afterPackSrc, /patchPortableTemplate\(\)/);
+  assert.ok(!pkg.build.portable || !('unpackDirName' in pkg.build.portable), '不再依赖每次启动解压到 TEMP 的 unpackDirName');
+
+  // 主进程并行启动：setProxy 与本地服务并行；Store 启动时仅首次/迁移写盘
+  assert.match(mainSrc, /Promise\.all\(\[sk\.start\(\), proxyReady\]\)/);
+  assert.match(mainSrc, /function bootMark\(label\)/);
+  assert.match(mainSrc, /bootMark\('window-loaded'\)/);
+  assert.match(cfgSrc, /let dirty = !savedObj/);
+  assert.match(cfgSrc, /if \(dirty\) this\._save\(\);/);
+  const { Store } = require('../src/main/config');
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-store-nowrite-'));
+  try {
+    const saveDir = path.join(storeDir, 'recv');
+    const first = new Store(path.join(storeDir, 'data'), { name: '测试机', saveDir });
+    const settingsPath = path.join(storeDir, 'data', 'settings.json');
+    assert.equal(first.get().deviceName, '测试机');
+    assert.ok(fs.existsSync(settingsPath), '首次启动应写入默认设置');
+    const mtime1 = fs.statSync(settingsPath).mtimeMs;
+    await new Promise((r) => setTimeout(r, 40));
+    const second = new Store(path.join(storeDir, 'data'), { name: '测试机', saveDir });
+    assert.equal(second.get().deviceName, '测试机');
+    assert.equal(fs.statSync(settingsPath).mtimeMs, mtime1, '设置未变化时重启不应重复写盘');
+  } finally {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+  }
+
+  // ---- CI：只保留 windows + android 两个 job，不再打包 macOS / Linux / iOS
+  const jobsPart = yml.split(/^jobs:\s*$/m)[1] || '';
+  const jobNames = [...jobsPart.matchAll(/^ {2}([a-zA-Z0-9_-]+):\s*$/gm)].map((m) => m[1]);
+  assert.deepEqual(jobNames, ['windows', 'android']);
+  assert.match(yml, /node scripts\/patch-portable\.cjs/);
+  assert.match(yml, /electron-builder --win portable --x64 --publish always/);
+  assert.match(yml, /runs-on: windows-latest/);
+  assert.match(yml, /runs-on: ubuntu-latest/);
+  assert.doesNotMatch(yml, /runs-on:\s*macos|macos-(?:latest|\d)|xcodebuild|AppImage|\.dmg|\.deb|\.ipa|^ {2}ios:/im);
+  assert.doesNotMatch(yml, /matrix:/);
+  assert.ok(!('unpackDirName' in (pkg.build.portable || {})));
+
+  // README 同步
+  assert.match(readme, /当前 Release 仅构建这两个平台/);
+  assert.match(readme, /圈内速览/);
+  assert.match(readme, /LOCALAPPDATA/);
+  assert.match(readme, /23 项测试/);
+  assert.match(readme, /仅 Windows \/ Android/);
+  assert.match(readme, /三栏/);
+});

@@ -4,11 +4,13 @@
 
 - 仓库：<https://github.com/IBUSHIVIP/Send-King>
 - 下载：<https://github.com/IBUSHIVIP/Send-King/releases>
-- 支持平台：**Windows · macOS · Linux · Android · iOS**
+- 支持平台：**Windows · Android**（当前 Release 仅构建这两个平台；macOS / Linux / iOS 工程与代码保留，暂不打包）
 - Windows 为**免安装单文件版**，双击即用，接收的文件默认保存到**桌面**
+- 启动更快：Windows 便携版把解压后的程序按版本缓存到 `%LOCALAPPDATA%\SendKing\app-<版本>`，第二次起直接复用，不再每次启动都向临时目录重新解压约 300 MB（旧版每次仅解压就要约 5.5 秒）
 - 启动自动检查更新：打包版桌面端与移动端打开约 1.5 秒后自动检查新版本，发现新版本会弹出带更新说明的升级询问弹窗（可「稍后」或「立即更新」；下载中显示进度，完成后一键重启并更新 / 覆盖安装）；也可在 设置 → 软件更新 手动「检查更新」
 - 主题：设置 → 外观 可选 **随系统 / 明亮 / 黑暗 / 清新** 四种主题，桌面端同步原生标题栏与窗口底色
 - 单实例定位：软件已打开时再次启动不会多开或报错，而是直接恢复并聚焦已打开窗口（含最小化状态）
+- 三栏界面：桌面宽屏下 Send-圈页按「顶部通栏 + 左侧发送栏 + 中间完整正圆 Send-圈 + 右侧圈内速览」排布，窄屏与手机自动折回单列
 - 新手引导只在首次打开时自动出现一次（已读状态保存在本机设置中，重启 / 更新后不再重复弹出），之后想再看可在 设置 → 帮助 →「重新查看」
 - 轻量：运行时零第三方依赖，Windows 版用打包钩子裁剪 `dxcompiler.dll`（约 24.6 MB）；v1.4.0 已移除导致 Windows 真机白屏的 `--in-process-gpu` 开关，保持原生 GPU 进程稳定渲染
 
@@ -35,30 +37,27 @@
 
 | 平台 | Release 产物 | 安装说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `Send-King-<版本>-win-x64.exe` | **免安装便携版**：单文件，双击直接运行，没有安装步骤；接收的文件默认保存到桌面。支持应用内更新（原地替换 exe） |
-| macOS（Apple 芯片 / Intel） | `Send-King-<版本>-mac-arm64.dmg`、`Send-King-<版本>-mac-x64.dmg` | 未签名构建：首次打开若提示已损坏 / 无法验证，右键 → 打开，或执行 `xattr -dr com.apple.quarantine "/Applications/Send King.app"` |
-| Linux x64 | `Send-King-<版本>-linux-x86_64.AppImage`、`Send-King-<版本>-linux-amd64.deb` | `chmod +x` 后运行 AppImage，或 `sudo dpkg -i` 安装 deb |
+| Windows 10/11 x64 | `Send-King-<版本>-win-x64.exe` | **免安装便携版**：单文件，双击直接运行，没有安装步骤；接收的文件默认保存到桌面。首次启动解压到本机缓存，之后启动直接复用；支持应用内更新（原地替换 exe） |
 | Android | `Send-King-<版本>-android.apk` | 仅含 `arm64-v8a`（现代安卓手机），体积大幅缩小；自签名发布证书，下载后允许「安装未知应用」即可安装 |
-| iOS（iPhone / iPad） | `Send-King-<版本>-ios-unsigned.ipa` | **未签名 IPA**，无法直接安装；需用自签工具（AltStore / Sideloadly / ESign 等，需自己的 Apple ID）签名后安装 |
 
-> 说明：所有产物均未经商业代码签名（没有 Apple / Microsoft 开发者证书），因此 Windows SmartScreen 可能提示「未知发布者」，选「仍要运行」即可。
+> 平台范围：当前只构建 **Windows 与 Android**；macOS、Linux、iOS 暂不打包（不再生成 dmg / zip / AppImage / deb / ipa），后续需要时再把对应 job 加回 workflow。旧版本 Release 仍保留当时的多端产物。
+>
+> 说明：所有产物均未经商业代码签名（没有 Microsoft 开发者证书），因此 Windows SmartScreen 可能提示「未知发布者」，选「仍要运行」即可。
 
 ## 软件内更新（启动自动检查 + 设置 → 软件更新）
 
 从 **v1.4.0** 起，打包版桌面端与移动端启动约 1.5 秒后会自动检查一次新版本：发现新版本时弹出 **升级询问弹窗**，展示新版本号、当前版本、安装包名与大小、格式化后的更新说明（标题 / 列表 / 加粗 / 行内代码，所有内容先转义再渲染），提供 **「稍后」** 与 **「立即更新」**：Windows 免安装版与 Android 点击后直接应用内下载并显示进度条，下载完成按钮变为「重启并更新 / 安装更新」；其余平台按钮为「前往下载」。点「稍后」收起弹窗不会打断使用，若后台下载完成会再次询问是否立即重启更新；检查失败保持静默，不打扰正常使用。
 
-「设置」页「软件更新」一栏仍提供 **「检查更新」** 按钮，手动检查发现新版本时同样弹出这个带更新说明的询问弹窗。**无需卸载重装**。
+「设置」页「软件更新」一栏仍提供 **「检查更新」** 按钮，手动检查发现新版本时同样弹出这个带更新说明的询问弹窗。**无需卸载重装**。当前发布的 Windows 与 Android 均支持应用内更新。
 
 | 平台 / 运行方式 | 更新方式 |
 | --- | --- |
 | Windows 免安装版（portable） | 应用内更新：点「下载更新」→ 下载新的单文件 exe 并显示进度 → 「重启并更新」→ 退出后由无窗口的 VBScript（`wscript.exe`）原地替换旧 exe 并自动重启，全程不弹命令行窗口；无需安装 / 卸载，设置与记录保留 |
-| Linux | 与 macOS 相同的 GitHub Releases 通道（`mode: "manual"`）：显示「发现新版本」→「前往下载」打开发布页或直接下载对应的 AppImage / deb，下载后手动替换 / 重新安装即可。v1.3.0 起不再内置 `electron-updater` 自动更新通道 |
-| macOS 未签名构建 | GitHub Releases 通道：显示「发现新版本」→「前往下载」打开发布页 / 或直接打开对应 dmg 下载地址，下载后拖入「应用程序」覆盖即可，无需卸载 |
 | Android | 应用内更新：点「下载更新」→ 应用内下载新版 APK 并显示进度 →「安装更新」→ 系统安装程序覆盖安装；首次需允许 Send King「安装未知应用」。签名证书固定一致，数据保留，无需卸载、全程不跳浏览器 |
-| iOS | 显示新版本并提供「前往下载」发布页；由于 IPA 未签名，请用原来的自签工具覆盖签名安装新版 |
+| macOS / Linux / iOS（暂不打包） | 代码中仍保留 `manual` 通道：显示新版本并「前往下载」；当前新版本 Release 不再提供这些平台的安装包，需要时先恢复构建 |
 | 开发模式 / 尚未发布任何 Release | 检查后显示「已是最新版本」；网络异常时显示错误并可重试 |
 
-实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.vbs` 调用 `wscript.exe`（GUI 子系统，无控制台窗口）等待旧进程退出后原地替换（先复制到 `.new` 验证可写，再 `MoveFile` 旧文件到 `.old`、新文件到目标，失败自动回滚）并重启；从 v1.2.3 起不再使用会闪烁命令行的 `cmd / ping` 批处理。便携版解压目录固定为 `%TEMP%\SendKing`（`build.portable.unpackDirName`），Windows 防火墙放行规则不会因随机临时目录失效，升级后无需重复授权；Android 版以 `mode: "apk"` 运行，下载 `send-king-update.apk` 到应用私有目录 `updates/`，再由 `MainActivity` 的 `SendKingAndroid.installApk()` 原生桥通过 `FileProvider` + 系统安装程序完成覆盖安装；v1.2.4 起更新进程不再继承旧版 `SK_VERSION` 环境变量（避免重启后界面仍显示旧版本号），并新增 `GET /api/diag` 诊断接口（返回网卡、原生网卡提示、广播目标、发现收发计数），在手机浏览器打开 `http://127.0.0.1:45871/api/diag` 即可查看；`UpdateManager` 只有三种模式：`portable`（Windows 免安装版应用内更新）、`apk`（Android 应用内更新）与 `manual`（iOS / macOS / Linux 等其余平台显示新版本并「前往下载」）；v1.3.0 起已移除 `electron-updater` 依赖与自动分支，运行时零第三方依赖。iOS 与其余桌面构建统一使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。桌面端与移动端启动约 1.5 秒后都会自动检查一次，发现新版本由渲染层弹出带更新说明的升级询问弹窗（`maybeUpdatePrompt`）；启动时若首次新手引导尚未完成，会先展示引导，关闭后再弹更新询问；接收确认弹窗优先级更高，会临时让更新弹窗避让，处理完再恢复。
+实现位于 `src/main/updater.js`（`UpdateManager`）：Windows 免安装版通过 GitHub Releases API 检查并下载新 exe，退出时由 `%TEMP%\send-king-update\apply-update.vbs` 调用 `wscript.exe`（GUI 子系统，无控制台窗口）等待旧进程退出后原地替换（先复制到 `.new` 验证可写，再 `MoveFile` 旧文件到 `.old`、新文件到目标，失败自动回滚）并重启；从 v1.2.3 起不再使用会闪烁命令行的 `cmd / ping` 批处理。便携版自 v1.5.0 起把解压目录改为 `%LOCALAPPDATA%\SendKing\app-<版本>` 并按版本缓存（`scripts/patch-portable.cjs` 在打包前给 electron-builder 的 `portable.nsi` 模板打补丁）：完成标记与主程序都存在时直接启动，首次或升级新版本才解压，旧版本缓存自动清理；退出时不再删除缓存，`PORTABLE_EXECUTABLE_FILE` 等环境变量与更新器原地替换链路保持不变。Android 版以 `mode: "apk"` 运行，下载 `send-king-update.apk` 到应用私有目录 `updates/`，再由 `MainActivity` 的 `SendKingAndroid.installApk()` 原生桥通过 `FileProvider` + 系统安装程序完成覆盖安装；v1.2.4 起更新进程不再继承旧版 `SK_VERSION` 环境变量（避免重启后界面仍显示旧版本号），并新增 `GET /api/diag` 诊断接口（返回网卡、原生网卡提示、广播目标、发现收发计数），在手机浏览器打开 `http://127.0.0.1:45871/api/diag` 即可查看；`UpdateManager` 只有三种模式：`portable`（Windows 免安装版应用内更新）、`apk`（Android 应用内更新）与 `manual`（其余平台显示新版本并「前往下载」）；v1.3.0 起已移除 `electron-updater` 依赖与自动分支，运行时零第三方依赖。iOS 与其余桌面构建统一使用 GitHub Releases API（`/repos/IBUSHIVIP/Send-King/releases/latest`）检查并按当前平台/架构挑选对应安装包。桌面端与移动端启动约 1.5 秒后都会自动检查一次，发现新版本由渲染层弹出带更新说明的升级询问弹窗（`maybeUpdatePrompt`）；启动时若首次新手引导尚未完成，会先展示引导，关闭后再弹更新询问；接收确认弹窗优先级更高，会临时让更新弹窗避让，处理完再恢复。
 
 ## 发布新版本（打包只在 GitHub 上进行）
 
@@ -71,11 +70,11 @@ git tag v1.1.1
 git push origin main --tags
 ```
 
-推送 tag 后 `.github/workflows/release.yml` 自动执行 5 个平台的构建并发布到同一个 GitHub Release：
+推送 tag 后 `.github/workflows/release.yml` 自动执行 **Windows 与 Android** 两个 job 并发布到同一个 GitHub Release（每次新版本产出 2 个主要资产：Windows exe 与 Android APK）：
 
-- **desktop（windows-latest / macos-15 / ubuntu-latest）**：`electron-builder --publish always`，启用最高压缩（`compression: maximum`）、`asar` 打包且只保留 `zh-CN` / `en-US` 语言包；Windows 构建执行 `afterPack` 钩子（`scripts/after-pack.cjs`）删除 WebGPU 用的 `dxcompiler.dll`（约 24.6 MB）以减小 exe 体积。产出 Windows portable 免安装 exe、macOS dmg + zip（x64 & arm64）、Linux AppImage + deb。
+- **windows（windows-latest）**：`npm ci` → `node scripts/patch-portable.cjs` 给便携版启动器打上「解压目录缓存」补丁 → `npx electron-builder --win portable --x64 --publish always`，启用最高压缩（`compression: maximum`）、`asar` 打包且只保留 `zh-CN` / `en-US` 语言包；Windows 构建执行 `afterPack` 钩子（`scripts/after-pack.cjs`）删除 WebGPU 用的 `dxcompiler.dll`（约 24.6 MB）以减小 exe 体积，并再次确保便携版缓存补丁已应用。只产出 `Send-King-<版本>-win-x64.exe`。
 - **android（ubuntu-latest）**：`mobile:prepare` → `cap sync android` → `./gradlew assembleRelease`（仅打 `arm64-v8a` ABI，用仓库内 `android/sendking-release.keystore` 签名）→ 上传 `Send-King-<版本>-android.apk`。
-- **ios（macos-latest）**：`npm ci`（同时下载 Node.js for Mobile iOS 运行时）→ `mobile:prepare` → `cap sync ios` → `xcodebuild` 无签名构建 → 打包 `Send-King-<版本>-ios-unsigned.ipa`。
+- macOS、Linux、iOS 暂不打包，对应 job 已从 workflow 移除；相关工程配置（`package.json` 的 mac / linux 段、`ios/` 工程、`mobile:prepare` / `ci-set-version.mjs` 的同步逻辑）仍然保留，后续需要时把 job 加回即可。
 
 也可以在 Actions 页面手动 `workflow_dispatch`：只构建并把产物上传为 workflow artifacts，不发 Release。
 
@@ -118,15 +117,18 @@ git push origin main --tags
 
 整体采用 **顶部工具栏导航**（Send-圈 / 传输记录 / 设置），桌面宽屏为一行三栏、窄屏自动折为两行；界面组件统一为 **圆角矩形** 语言（卡片、按钮、输入框、标签、弹窗），Send-圈 的设备节点为 **圆形气泡**（与完整正圆相呼应），开关滑块与状态点保留圆形。界面保持精简，不提供多余的列表视图切换。
 
+Send-圈页在桌面宽屏（≥ 1024px）下排成三栏：**顶部通栏**放品牌、主导航与本机标识；**左侧窄栏**是发送面板（发送、准备、排队、传输进度与接收中卡片都在这里，主按钮「发布分享」常驻左栏底部）；**中间**是尽量占满高度的完整正圆 Send-圈（本机居中、其他设备沿内环排布）；**右侧栏**是「圈内速览」——顶部显示同频台数与发送权状态，下面列出圈内全部设备（含本机标识、当前状态；「指定设备」模式下可直接在右侧点选接收设备）与最近 3 条传输记录，并可一键跳到「传输记录」页。窄屏与手机（< 1024px）自动折回单列：Send-圈 → 发送 → 圈内速览。
+
 | 视图 | 说明 |
 | --- | --- |
-| **Send-圈**（主界面） | 改用路由器组网风格的大圆视图：淡蓝渐变填充 + 蓝色描边的 **完整正圆** 内嵌一层细点阵，圆圈尽量占满舞台且宽高恒等。**本机圆形气泡居中**，其他设备作为圆形蓝色渐变气泡沿内环绕圈排布（每页最多 6 台，超窄屏 5 台，超出在圆内底部显示胶囊分页器）；每台设备的图标、名称（最多两行省略）与状态都居中显示在气泡里，气泡直径、图标与字号按大圆半径等比缩放，避免「设备框太大、外圈太小」。本机用白色间隔 + 蓝色描边与顶部「本机」小胶囊标识；准备 / 发送 / 接收通过白色间隔外环、状态文字与气泡外缘的弧形进度环共同区分（不只靠颜色）；选中接收设备时显示圆形勾选角标，排队中显示位次圆形角标，新设备入圈有缩放淡入与涟漪动画。空圈用 4 个虚线圆形占位气泡与底部「静候同频」提示；圈视图不再重复页头标题，首屏更专注，权限受阻时仍给出具体的授权按钮 |
-| **发送面板**（底部 dock） | 四种形态：空闲 / 我持权准备（圆角文件卡横向列表、添加文件·文件夹、「一传多 / 指定设备」滑动 tag 与设备选择 chips、发布分享）/ 他人持权或我排队 / 我发布或传输中（总进度、速度、剩余时间、逐设备状态、取消本次发送） |
+| **Send-圈**（主界面） | 路由器组网风格的大圆视图：淡蓝渐变填充 + 蓝色描边的 **完整正圆** 内嵌一层细点阵，圆圈尽量占满舞台且宽高恒等。**本机圆形气泡居中**，其他设备作为圆形蓝色渐变气泡沿内环绕圈排布（每页最多 6 台，超窄屏 5 台，超出在圆内底部显示胶囊分页器）；每台设备的图标、名称（最多两行省略）与状态都居中显示在气泡里，气泡直径、图标与字号按大圆半径等比缩放，避免「设备框太大、外圈太小」。本机用白色间隔 + 蓝色描边与顶部「本机」小胶囊标识；准备 / 发送 / 接收通过白色间隔外环、状态文字与气泡外缘的弧形进度环共同区分（不只靠颜色）；选中接收设备时显示圆形勾选角标，排队中显示位次圆形角标，新设备入圈有缩放淡入与涟漪动画。空圈用 4 个虚线圆形占位气泡与底部「静候同频」提示；圈视图不再重复页头标题，首屏更专注，权限受阻时仍给出具体的授权按钮 |
+| **发送面板**（左栏；窄屏在圈下方） | 四种形态：空闲 / 我持权准备（圆角文件卡列表、添加文件·文件夹、「一传多 / 指定设备」滑动 tag 与设备选择、「发布分享」底部常驻）/ 他人持权或我排队 / 我发布或传输中（总进度、速度、剩余时间、逐设备状态、取消本次发送）。桌面左栏为纵向排布，长标签自动换行且不出现横向滚动条 |
+| **圈内速览**（右栏；窄屏在发送面板下方） | 同频台数与发送权概览、全部设备列表（图标、名称、在线 / 准备 / 排队 / 发送 / 接收 / 拒绝等实时状态，本机带「本机」标签，指定设备模式下可多选）、最近 3 条传输记录与「全部」入口 |
 | **接收确认弹窗** | 居中模态（窄屏为底部圆角弹层）：分享者与文件数、倒计时、可勾选文件列表、信任开关、接收所选 / 拒绝；Esc 拒绝、Tab 焦点循环 |
 | **二次确认弹窗** | 统一 `alertdialog`：图标 + 标题 + 说明 + 取消 / 确认，危险操作使用红色实心按钮并默认聚焦「取消」，带淡入与焦点陷阱 |
 | **升级询问弹窗** | 启动自动检查或手动检查发现新版本时居中弹出（窄屏为底部弹层）：新版本号、当前版本、安装包名与大小、格式化更新说明、下载进度条与底部「稍后 / 立即更新（或前往下载）」。下载中按钮显示百分比并禁用，完成后变为「重启并更新 / 安装更新」；Esc 稍后，Tab 焦点循环；优先级低于二次确认与接收确认弹窗 |
 | **新手引导** | 4 步卡片式引导：顶部场景插图 + 步骤标题与说明 + 圆角进度点 + 上一步 / 下一步 / 开始使用，可跳过或按 Esc 关闭。**只在首次打开时自动出现一次**，关闭（跳过 / Esc / 完成）即把已读标记写入本机 `settings.json`，重启不再重复弹出；需要时可在设置 → 帮助 中手动「重新查看」 |
-| **接收中卡片** | 接收时在底部显示进度卡片，可随时取消接收 |
+| **接收中卡片** | 接收时在发送栏下方显示进度卡片（窄屏在发送面板内），可随时取消接收 |
 | **传输记录** | 按日期分组的收发历史：方向、对象、文件数、首文件名、总大小、时间、送达详情；可「打开」（桌面端）、「清空」（弹窗确认） |
 | **设置** | **外观（主题：随系统 / 明亮 / 黑暗 / 清新）**、设备名称、接收保存位置、圈内地址、隐身模式、信任设备自动接收、信任设备列表、**软件更新**、帮助（重新查看新手引导）、关于（版本 / 设备 ID / 发现端口 / 仓库地址） |
 
@@ -200,6 +202,7 @@ npx cap sync ios         # 需要在 macOS 上执行（Symlink 权限 + 下载 i
 | `SK_NO_SWEEP` | 设为 `1` 关闭局域网单播扫描兜底（默认开启） |
 | `SK_THEME` | `light` / `dark` 强制截图用原生明暗主题（普通用户请在 设置 → 外观 选择主题） |
 | `SK_DECISION_WINDOW_MS` / `SK_INCOMING_WINDOW_MS` | 发布后等待对方确认的时长（默认 45000ms） |
+| `SK_BOOT_TIMING` | 设为 `1` 时把主进程各启动阶段耗时追加写入 `%TEMP%\sendking-boot.log`，用于排查启动慢；默认不产生任何开销 |
 
 同机多开示例（PowerShell，用独立发现端口避免与正在运行的正式客户端互相发现）：
 
@@ -225,23 +228,24 @@ $env:SK_DATA_DIR="$env:TEMP\sk-demo-c"; $env:SK_NAME='办公 PC'; $env:SK_KIND='
 ├─ scripts/
 │  ├─ build-mobile.mjs      组装移动端 webDir + nodejs 项目（mobile:prepare）
 │  ├─ ci-set-version.mjs    CI 同步版本号到 Android / iOS 工程
-│  ├─ after-pack.cjs        electron-builder 打包钩子（Windows 裁剪 dxcompiler.dll 瘦身）
+│  ├─ after-pack.cjs        electron-builder 打包钩子（Windows 裁剪 dxcompiler.dll 瘦身 + 应用便携版缓存补丁）
+│  ├─ patch-portable.cjs    给便携版 NSIS 模板打补丁：按版本缓存解压目录到 LOCALAPPDATA，加快后续启动
 │  ├─ make_icons.cjs        以 build/icon.svg 为源生成桌面 / Android / iOS 图标与启动页
 │  ├─ capture.js            Electron 截图验收脚本
 │  └─ contrast.mjs          Apple HIG 对比度与 token 校验
 ├─ android/                 Capacitor Android 工程（含 MulticastLock、签名配置、sendking-release.keystore）
-├─ ios/                     Capacitor iOS 工程（SPM 模式，Info.plist 本地网络权限）
+├─ ios/                     Capacitor iOS 工程（SPM 模式，Info.plist 本地网络权限；暂不打包）
 ├─ capacitor.config.json    appId com.sendking.app，webDir mobile/www，Nodejs 插件 nodeDir=nodejs
 ├─ build/                   electron-builder 图标资源（icon.svg 源文件 / icon.png / icon.ico）
-├─ .github/workflows/release.yml   多端构建与发布流水线（Windows / macOS / Linux / Android / iOS）
+├─ .github/workflows/release.yml   构建与发布流水线（仅 Windows / Android）
 ├─ docs/screenshots/        22 张界面验收截图
-└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器（Chromium net.fetch 证书兼容）/ 免安装更新 / Android 应用内更新 + VPN 网卡兼容 + 默认路径 + v1.2.8 UI + v1.3.0 主题 / 新手引导一次 / 轻量化 + v1.4.0 白屏回归 / 圆形气泡几何 / 自动检查更新弹窗 + v1.4.1 单实例聚焦已有窗口 / 截图结构测试
+└─ tests/integration.test.js  三实例集成测试 + 移动端上传 + 更新器（Chromium net.fetch 证书兼容）/ 免安装更新 / Android 应用内更新 + VPN 网卡兼容 + 默认路径 + v1.2.8 UI + v1.3.0 主题 / 新手引导一次 / 轻量化 + v1.4.0 白屏回归 / 圆形气泡几何 / 自动检查更新弹窗 + v1.4.1 单实例聚焦已有窗口 + v1.5.0 三栏布局 / 启动缓存与 CI 范围 / 截图结构测试
 ```
 
 ## 测试与验收
 
 ```powershell
-npm test                 # 22 项测试（~15s）：A/B/C 三实例集成测试（发现、发送权 FIFO 排队与顺延、一发多子集、SHA-256 校验、拒绝、取消、隐身、第四台 D 自动入圈）、移动端 /api/draft/upload、更新器版本比较/安装包选择、VPN 虚拟网卡过滤、桌面默认保存目录迁移、免安装版下载更新、Android 应用内更新与本地网络权限、Windows 静默更新 VBS、设备名迁移、图标同步、v1.2.8 UI 结构，v1.3.0 新手引导持久化 / 四主题预设与对比 / 轻量化（零 runtime 依赖、afterPack 裁剪、回退 in-process-gpu），v1.4.0 启动自动检查更新弹窗 / 圆形气泡 Send-圈布局几何约束，以及 v1.4.1 单实例重复启动不再 boot / 聚焦已有窗口与 22 张截图验收
+npm test                 # 23 项测试（~12s）：A/B/C 三实例集成测试（发现、发送权 FIFO 排队与顺延、一发多子集、SHA-256 校验、拒绝、取消、隐身、第四台 D 自动入圈）、移动端 /api/draft/upload、更新器版本比较/安装包选择、VPN 虚拟网卡过滤、桌面默认保存目录迁移、免安装版下载更新、Android 应用内更新与本地网络权限、Windows 静默更新 VBS、设备名迁移、图标同步、v1.2.8 UI 结构，v1.3.0 新手引导持久化 / 四主题预设与对比 / 轻量化（零 runtime 依赖、afterPack 裁剪、回退 in-process-gpu），v1.4.0 启动自动检查更新弹窗 / 圆形气泡 Send-圈布局几何约束，v1.4.1 单实例重复启动不再 boot / 聚焦已有窗口，以及 v1.5.0 三栏布局 / 圈内速览 / 便携版启动缓存补丁 / 仅 Windows+Android 发布范围与 22 张截图验收
 npm run contrast         # Apple HIG 对比度校验（全部 ≥ 4.5:1）
 node scripts\make_icons.cjs   # 重新生成全套图标与启动页（Electron 离屏渲染，无需 Python）
 ```
@@ -256,9 +260,11 @@ Get-Content (Join-Path $env:TEMP 'sendking-capture.log') -Encoding UTF8 -Tail 25
 
 ## 已知限制
 
-- **移动端未经真机验证**：Android / iOS 工程、原生补丁、CI 构建脚本已就绪，但打包只在 GitHub Actions 上进行；本机没有 Android SDK / Xcode，**没有在真机上跑过**。首次 tag 推送后的 Actions 运行结果与真机表现（尤其是局域网发现与权限弹窗）需要以实际构建为准，如构建报错请查看 Actions 日志。
+- **移动端未经真机验证**：Android 工程、原生补丁、CI 构建脚本已就绪，但打包只在 GitHub Actions 上进行；本机没有 Android SDK，**没有在真机上跑过**。首次 tag 推送后的 Actions 运行结果与真机表现（尤其是局域网发现与权限弹窗）需要以实际构建为准，如构建报错请查看 Actions 日志。iOS 暂不打包，相关说明与工程保留供后续恢复。
 - **iOS 限制最多**：产物是未签名 IPA，需要自签工具安装；iOS 14+ 对 UDP 广播 / 组播需要 Multicast Networking 权限（需 Apple 审核），本项目改用「子网单播扫描」兜底发现，但仍受系统本地网络权限与 Wi-Fi 省电策略影响，两/多台 iOS 设备之间能否稳定互发现需实测；iOS 无法自动更新，只能用自签工具重装新版。
-- **macOS / Linux 自动更新**：未签名 macOS 应用与 v1.3.0 起的 Linux 构建均不再内置自动更新通道，检查到新版本后显示「前往下载」，下载对应 dmg / AppImage / deb 覆盖安装即可（不丢数据）；Windows 免安装版与 Android APK 仍为应用内更新。
+- **macOS / Linux / iOS**：v1.5.0 起暂不打包，新版本 Release 不提供对应安装包；代码中的 `manual` 更新通道保留，恢复构建后即可继续使用（检查到新版本后显示「前往下载」，下载对应安装包覆盖安装即可，不丢数据）。Windows 免安装版与 Android APK 仍为应用内更新。
+- **平台范围（v1.5.0 起）**：目前只构建并发布 Windows 免安装版与 Android APK；macOS、Linux、iOS 暂不打包（不再产出 dmg / zip / AppImage / deb / ipa），相关工程与 `manual` 更新分支保留在仓库中，后续需要时再恢复 workflow job。旧版本 Release 仍保留当时的多端产物。
+- **Windows 便携版首次启动仍会解压一次**：为了保持单文件免安装与最小体积，首次打开（或升级到新版本后首次打开）需要把约 300 MB 的程序解压到 `%LOCALAPPDATA%\SendKing\app-<版本>`，耗时数秒；完成标记写入后，后续启动直接复用缓存，不再重复解压、退出时也不删除缓存。缓存目录在 `%LOCALAPPDATA%` 下会占用约 300 MB（升级到新版本后旧版本缓存自动清理）；如遇磁盘空间紧张可手动删除该目录，下次启动会重新解压。
 - **体积与进程（Electron 架构下限）**：v1.3.0 已移除 `electron-updater` 并在 Windows 打包时裁剪 `dxcompiler.dll`（约 24.6 MB）；v1.4.0 因 Windows 真机白屏回退了 `--in-process-gpu`，Electron 正常为 4 个进程（主进程 / GPU / Utility 网络服务 / 渲染进程，这是进程不是线程，来自 Chromium 多进程架构）。Electron 本身仍带来约 90 MB 量级的体积；如果要求 10 MB 级安装包并显著减少进程，需要把外壳换成 Tauri + 系统 WebView 重写，本项目当前未更换。
 - **Android 本地网络权限（Android 17+）**：项目 `targetSdk = 37`，在 Android 17 上系统默认禁止访问本地网络（UDP 广播 / 单播、局域网 TCP 都会被拦截并返回 `EPERM`，只有 `127.0.0.1` 回环不受影响），表现为每台设备都只看到自己、各自像一个独立空圈。v1.2.2 已声明并在启动时申请 `ACCESS_LOCAL_NETWORK` 运行时权限；v1.2.3 进一步将内嵌 Node 改为权限授予后再手动启动（`startMode: manual`），配合原生网卡信息与逐网卡广播，确保授权后内嵌服务从第一刻起就拥有可用的局域网套接字。若首次弹窗被拒绝，圈内空状态会显示「允许访问本地网络」按钮（再次拒绝后自动跳到本应用的系统权限设置页），授权后 1–2 秒内同一 Wi-Fi 下的设备就会自动加入同一个 Send-圈。
 - **Windows 更新窗口**：旧版（v1.2.2 及更早）更新器仍使用 cmd 批处理，首次升级到 v1.2.3 时可能闪烁一次命令行窗口；升级到 v1.2.3 之后，后续更新改为 `wscript.exe` 静默替换，不再弹出任何命令行窗口。

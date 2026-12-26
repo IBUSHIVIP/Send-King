@@ -73,26 +73,35 @@ class Store {
     };
 
     const saved = readJson(this.settingsPath, null);
-    this.settings = { ...defaults, ...(saved && typeof saved === 'object' ? saved : {}) };
+    const savedObj = saved && typeof saved === 'object' ? saved : null;
+    let dirty = !savedObj; // 仅在首次启动或迁移旧设置时写盘，避免每次启动都同步写 settings.json
+    this.settings = { ...defaults, ...(savedObj || {}) };
     // 旧版 Android 首次启动写入的“我的手机”/“我的设备”等占位名，升级后自动替换成系统真实设备名；
     // 用户手动改过的名字（不是占位名）保持不变。
-    if (saved && !opts.name && !process.env.SK_NAME) {
-      const savedName = cleanDeviceName(saved.deviceName);
+    if (savedObj && !opts.name && !process.env.SK_NAME) {
+      const savedName = cleanDeviceName(savedObj.deviceName);
       if (savedName && isGenericDeviceName(savedName) && defaults.deviceName && savedName.toLowerCase() !== defaults.deviceName.toLowerCase()) {
         this.settings.deviceName = defaults.deviceName;
+        dirty = true;
       }
     }
     if (opts.name) this.settings.deviceName = opts.name;
     if (opts.kind) this.settings.kind = opts.kind;
-    if (!opts.saveDir && !process.env.SK_SAVE_DIR && saved && typeof saved.saveDir === 'string') {
+    if (!opts.saveDir && !process.env.SK_SAVE_DIR && savedObj && typeof savedObj.saveDir === 'string') {
       try {
-        if (path.resolve(saved.saveDir) === legacySaveDir()) this.settings.saveDir = defaults.saveDir;
+        if (path.resolve(savedObj.saveDir) === legacySaveDir()) {
+          this.settings.saveDir = defaults.saveDir;
+          dirty = true;
+        }
       } catch {
         /* keep saved */
       }
     }
-    if (!Array.isArray(this.settings.trusted)) this.settings.trusted = [];
-    this._save();
+    if (!Array.isArray(this.settings.trusted)) {
+      this.settings.trusted = [];
+      dirty = true;
+    }
+    if (dirty) this._save();
 
     const history = readJson(this.historyPath, []);
     this.history = Array.isArray(history) ? history : [];

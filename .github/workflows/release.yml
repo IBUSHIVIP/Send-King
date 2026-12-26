@@ -17,14 +17,11 @@ env:
   NODE_VERSION: '24'
 
 jobs:
-  # ------------------------------------------------------------------ desktop
-  desktop:
-    name: Desktop (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  # ------------------------------------------------------------------ windows
+  # 目前只发布 Windows 免安装便携版与 Android APK；macOS / Linux / iOS 暂不打包。
+  windows:
+    name: Windows Portable
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -36,13 +33,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build desktop packages
+      - name: Patch portable launcher cache
+        run: node scripts/patch-portable.cjs
+
+      - name: Build Windows portable
         shell: bash
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            npx electron-builder --publish always
+            npx electron-builder --win portable --x64 --publish always
           else
-            npx electron-builder --publish never
+            npx electron-builder --win portable --x64 --publish never
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -53,13 +53,8 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
-          name: Send-King-desktop-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.zip
-            dist/*.AppImage
-            dist/*.deb
+          name: Send-King-Windows
+          path: dist/*.exe
           if-no-files-found: warn
 
   # ------------------------------------------------------------------ android
@@ -131,66 +126,3 @@ jobs:
         with:
           name: Send-King-Android
           path: release-assets/*.apk
-
-  # ---------------------------------------------------------------------- ios
-  ios:
-    name: iOS IPA (unsigned)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies (also downloads Node.js for Mobile iOS runtime)
-        run: npm ci
-
-      - name: Prepare mobile web assets
-        run: npm run mobile:prepare
-
-      - name: Sync versions from package.json
-        run: node scripts/ci-set-version.mjs
-
-      - name: Capacitor sync (ios)
-        run: npx cap sync ios
-
-      - name: Build unsigned app
-        run: |
-          cd ios/App
-          xcodebuild \
-            -project App.xcodeproj \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build
-
-      - name: Package unsigned IPA
-        shell: bash
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          APP_PATH="ios/App/build/Build/Products/Release-iphoneos/App.app"
-          rm -rf Payload && mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          mkdir -p release-assets
-          zip -qry "release-assets/Send-King-${VERSION}-ios-unsigned.ipa" Payload
-          rm -rf Payload
-          ls -lh release-assets
-
-      - name: Publish IPA to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release-assets/*.ipa
-          fail_on_unmatched_files: true
-
-      - name: Upload workflow artifact (manual runs)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Send-King-iOS
-          path: release-assets/*.ipa

@@ -24,6 +24,17 @@ let sk = null;
 let quitting = false;
 let focusRequested = false;
 
+// 设置 SK_BOOT_TIMING=1 时把各启动阶段耗时写入临时目录，便于排查启动慢的问题（默认不产生任何开销）。
+const bootStartedAt = Date.now();
+function bootMark(label) {
+  if (!process.env.SK_BOOT_TIMING) return;
+  try {
+    fs.appendFileSync(path.join(app.getPath('temp'), 'sendking-boot.log'), `${Date.now() - bootStartedAt}ms ${label}\n`);
+  } catch {
+    /* ignore */
+  }
+}
+
 // 把已有的主窗口带到最前并聚焦。重复启动软件时由 second-instance 事件调用。
 function focusMainWindow() {
   if (!win || win.isDestroyed()) {
@@ -160,7 +171,9 @@ async function createMainWindow(port) {
     if (focusRequested) focusMainWindow();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  bootMark('window-created');
   await win.loadURL(`http://127.0.0.1:${port}/`);
+  bootMark('window-loaded');
   win.on('closed', () => {
     win = null;
   });
@@ -254,21 +267,25 @@ function createUpdater(sk) {
 }
 
 async function boot() {
-  try {
-    // 强制 Chromium 直连，忽略系统 / 环境变量代理
-    await session.defaultSession.setProxy({ mode: 'direct' });
-  } catch {
-    /* ignore */
-  }
+  bootMark('boot-start');
+  // 强制 Chromium 直连，忽略系统 / 环境变量代理。与本地服务启动并行，省去串行等待。
+  const proxyReady = session.defaultSession
+    .setProxy({ mode: 'direct' })
+    .catch(() => {
+      /* ignore */
+    });
   const dataDir = process.env.SK_DATA_DIR || app.getPath('userData');
   process.env.SK_VERSION = app.getVersion();
   sk = new SendKingApp({ dataDir, desktopDir: app.getPath('desktop') });
-  const { port } = await sk.start();
+  bootMark('app-created');
+  const [{ port }] = await Promise.all([sk.start(), proxyReady]);
+  bootMark('server-started');
   applyNativeTheme(sk.store.get().theme);
   const updater = sk.setUpdater(createUpdater(sk));
   registerIpc();
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   await createMainWindow(port);
+  bootMark('window-ready');
 
   // 打包版启动后自动检查一次更新：结果通过 SSE 推给渲染层，发现新版本会弹出带更新说明的
   // 升级询问弹窗；检查失败保持静默，不打断使用。

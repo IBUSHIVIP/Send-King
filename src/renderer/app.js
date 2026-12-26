@@ -478,6 +478,7 @@
     if (selfNameEl) selfNameEl.textContent = state.self.name;
     renderHeader();
     renderCircle();
+    renderSidePanel();
     renderDock();
     renderReceivingDock();
     renderIncoming();
@@ -762,6 +763,92 @@
     void selfSelected;
   }
 
+  // --------------------------------------------------------- 右栏：圈内速览
+  function renderSidePanel() {
+    if (!state) return;
+    const t = state.token;
+    const myId = me();
+    let tokenText;
+    if (!t.holderId) tokenText = '发送权空闲';
+    else if (t.holderId === myId) tokenText = t.phase === 'preparing' ? '我在准备发送' : '我正在发送';
+    else tokenText = t.phase === 'preparing' ? `${t.holderName} 准备发送` : `${t.holderName} 正在发送`;
+    const overview = $('#side-overview');
+    const overviewText = `同频 ${state.peers.length + 1} 台 · ${tokenText}`;
+    if (overview && overview.textContent !== overviewText) overview.textContent = overviewText;
+
+    const selecting = t.holderId === myId && t.phase === 'preparing' && state.draft && Array.isArray(state.draft.targets);
+    const selectedIds = selecting ? state.draft.targets : [];
+    const devices = [{ device: state.self, isSelf: true }, ...state.peers.map((p) => ({ device: p, isSelf: false }))];
+    const items = devices.map(({ device, isSelf }) => {
+      const info = bubbleInfo(device, isSelf);
+      const selectable = !isSelf && selecting;
+      const selected = selectable && selectedIds.includes(device.id);
+      const statusCls =
+        info.cls === 'is-preparing' || info.cls === 'is-sending' || info.cls === 'is-queued'
+          ? ' is-active'
+          : info.cls === 'is-receiving' || info.cls === 'is-done'
+            ? ' is-success'
+            : '';
+      const inner = `<span class="side-device-ico${isSelf ? ' is-self' : ''}" aria-hidden="true">${kindIcon(device.kind)}</span>
+        <span class="side-device-main"><span class="side-device-name">${esc(device.name)}</span><span class="side-device-status${statusCls}">${esc(info.status)}</span></span>
+        ${isSelf ? '<span class="side-tag">本机</span>' : selectable ? `<span class="side-check" aria-hidden="true">${ICON.check}</span>` : ''}`;
+      const row = selectable
+        ? `<li><button class="side-device is-selectable" type="button" data-select-device="${esc(device.id)}" aria-pressed="${selected}" aria-label="${esc(device.name)}，${esc(info.status)}${selected ? '，已选择为接收设备' : '，点按选择为接收设备'}">${inner}</button></li>`
+        : `<li><div class="side-device" aria-label="${esc(device.name)}${isSelf ? '（本机）' : ''}，${esc(info.status)}">${inner}</div></li>`;
+      return { sig: [device.id, device.name, device.kind, isSelf, info.cls, info.status, selectable, selected], row };
+    });
+    const devSig = JSON.stringify(items.map((x) => x.sig));
+    const listEl = $('#side-devices');
+    if (listEl && sigs.sideDevices !== devSig) {
+      const active = document.activeElement;
+      const activeDev = active && listEl.contains(active) && active.dataset ? active.dataset.selectDevice : null;
+      sigs.sideDevices = devSig;
+      listEl.innerHTML = items.map((x) => x.row).join('');
+      if (activeDev) {
+        const btn = [...listEl.querySelectorAll('[data-select-device]')].find((el) => el.dataset.selectDevice === activeDev);
+        if (btn) btn.focus({ preventScroll: true });
+      }
+    }
+    const countEl = $('#side-devices-count');
+    const countText = `${devices.length} 台`;
+    if (countEl && countEl.textContent !== countText) countEl.textContent = countText;
+
+    const recent = state.history.slice(0, 3);
+    const recentSig = JSON.stringify(
+      recent.map((r) => [r.id, r.status, r.direction, r.peerName, r.totalSize, r.ts, r.fileNames, (r.files || []).length, r.detail])
+    );
+    if (sigs.sideRecent !== recentSig) {
+      sigs.sideRecent = recentSig;
+      const root = $('#side-recent');
+      if (root) {
+        if (!recent.length) {
+          root.innerHTML = '<p class="side-empty">还没有传输记录，发一次文件就会出现在这里。</p>';
+        } else {
+          root.innerHTML = recent
+            .map((r) => {
+              const names = r.fileNames && r.fileNames.length ? r.fileNames : (r.files || []).map((f) => f.name);
+              const count = names.length || 0;
+              const first = names[0] ? `${names[0]}${count > 1 ? ` 等 ${count} 个` : ''}` : '';
+              const status = histStatusText(r);
+              const title = `${r.direction === 'received' ? '收到' : '发给'} ${r.peerName || '圈内设备'}${status ? ` · ${status}` : ''}`;
+              const sub = [first, fmtBytes(r.totalSize), fmtClock(r.ts)].filter(Boolean).join(' · ');
+              const icoCls =
+                r.status === 'done' && r.direction === 'received'
+                  ? ' is-received'
+                  : r.status === 'failed' || r.status === 'rejected'
+                    ? ' is-bad'
+                    : '';
+              return `<div class="side-recent-row">
+                <span class="side-recent-ico${icoCls}" aria-hidden="true">${r.direction === 'received' ? ICON.received : ICON.sent}</span>
+                <span class="side-recent-main"><span class="side-recent-title">${esc(title)}</span><span class="side-recent-sub">${esc(sub)}</span></span>
+              </div>`;
+            })
+            .join('');
+        }
+      }
+    }
+  }
+
   // 圆形气泡布局比例（相对大圆半径 R）：
   // orbit = 环绕设备中心到圈心的距离，dia = 设备气泡直径，ghost = 空圈占位气泡直径。
   // 同圈越拥挤，气泡越小、轨道略外移，保证设备之间留有空隙且不越过圆圈边界。
@@ -910,7 +997,7 @@
     if (pub) pub.disabled = !canPublish;
     const meta = $('#dock-foot-meta');
     if (meta) {
-      meta.textContent = `${d.files.length ? `共 ${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}`;
+      meta.textContent = `${d.files.length ? `${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}`;
     }
   }
 
@@ -999,7 +1086,7 @@
           </div>
           <div class="target-panel" id="target-panel" role="tabpanel" aria-labelledby="${pick ? 'mode-tab-pick' : 'mode-tab-all'}">${prepareTargetsPanelHTML(d)}</div>
           <div class="dock-foot">
-            <span class="dock-foot-meta" id="dock-foot-meta">${d.files.length ? `共 ${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}</span>
+            <span class="dock-foot-meta" id="dock-foot-meta">${d.files.length ? `${d.files.length} 个文件 · ${fmtBytes(d.totalSize)}` : '还没有选择文件'}${pick ? ` · 已选 ${sel.length} 台` : ''}</span>
             <button class="btn btn--prominent" id="btn-publish" type="button" data-action="publish" ${canPublish ? '' : 'disabled'}>${ICON.send}<span>发布分享</span></button>
           </div>
         </div>`,
@@ -2347,6 +2434,10 @@
     const viewBtn = e.target.closest('.nav-item, .tab');
     if (viewBtn) {
       switchView(viewBtn.dataset.view);
+      return;
+    }
+    if (e.target.closest('[data-action="open-history"]')) {
+      switchView('history');
       return;
     }
 
