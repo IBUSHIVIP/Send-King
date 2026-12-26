@@ -1601,6 +1601,7 @@ test('v1.8.0 Windows 安装包、安装目录数据存储、开机自启动与�
   assert.match(yml, /npx electron-builder --win nsis --x64 --publish always/);
   assert.match(yml, /gh release upload "\$TAG" release-assets\/\*\.apk --clobber/);
   assert.doesNotMatch(yml, /softprops\/action-gh-release/, 'Android 发布改用 gh release upload，避免与 electron-builder 并发建 Release 冲突');
+  assert.match(yml, /gh release create "\$TAG" --draft --title "Send King \$TAG"/);
 
   // ---- 2. 安装 / 卸载脚本：自启动页、强制当前用户、更新保留 data、清理 LocalAppData 缓存
   assert.match(installer, /!macro customInit[\s\S]*?ReadRegStr \$0 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "SendKing"[\s\S]*?!macroend/);
