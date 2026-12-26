@@ -19,9 +19,11 @@ const TMP = path.join(os.tmpdir(), `sendking-capture-${Date.now()}`);
 const PRELOAD = path.join(__dirname, '..', 'src', 'main', 'preload.js');
 
 // 与可能正在运行的真实 Send King 实例隔离端口，并拉长确认窗口便于截图
-process.env.SK_DISCOVERY_PORT = process.env.SK_DISCOVERY_PORT || '53421';
+process.env.SK_DISCOVERY_PORT = process.env.SK_DISCOVERY_PORT || '53401';
 process.env.SK_DECISION_WINDOW_MS = '45000';
 process.env.SK_INCOMING_WINDOW_MS = '45000';
+// 截图使用固定的演示局域网信息，避免把真实 Wi-Fi 名称 / IP 带进文档截图
+process.env.SK_NETWORK_DEMO = '1';
 
 // 隐藏/被遮挡的窗口不会持续出帧，截图前必须让窗口真实可见并停止后台节流
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
@@ -165,29 +167,33 @@ function prepareFixtures() {
 const apps = {};
 const wins = {};
 
-// 虚拟更新器：模拟启动自动检查发现 v1.4.0，驱动升级询问弹窗的各个状态截图
+// 虚拟更新器：模拟启动自动检查发现 v1.6.0，驱动升级询问弹窗的各个状态截图
 function createFakeUpdater(app) {
   const notes = [
-    '## Send King v1.4.0',
+    '## Send King v1.6.0',
     '',
-    '一次更稳、更清爽的更新：修复 Windows 白屏，Send-圈改为圆形设备气泡，启动时自动询问升级。',
+    '一次围绕 Send-圈 信息效率的更新：圈左下角显示当前局域网信息，设备详情可点按查看，左右栏职责重新划分。',
     '',
-    '### 修复 Windows 白屏',
+    '### Send-圈 左下角局域网信息',
     '',
-    '- 移除导致 **Windows 真机白屏** 的 `--in-process-gpu` 开关，界面恢复稳定显示。',
-    '- 保留 `afterPack` 裁剪等其余轻量化措施。',
+    '- 直接显示 Wi-Fi / 有线网络、IP 地址与网卡名称，不用再切到设置里查地址。',
     '',
-    '### Send-圈 新界面',
+    '### 设备信息与点按动画',
     '',
-    '- 大圆内嵌圆形设备气泡：本机居中，其他设备环绕排列，气泡随圈直径等比缩放。',
-    '- 精简圈视图顶部，界面只保留圆与底部操作面板。',
+    '- 点按圈内任意设备气泡或右侧设备行，弹出设备详情：类型、实时状态、IP、端口与接收方式。',
+    '- 气泡点按带按压回弹与涟漪反馈，键盘 Enter / Esc 同样可用。',
     '',
-    '### 启动自动检查更新',
+    '### 左右栏重新分工',
     '',
-    '- 打开软件自动检查新版本并弹出更新说明，可一键下载、重启更新。',
+    '- 左侧只负责发送流程，删除重复的设备选择列表与状态胶囊。',
+    '- 右侧改为「圈内设备」目录 + 最近传输，发送权状态只保留在圈顶部。',
+    '',
+    '### 圈内设备不再有中心',
+    '',
+    '- 所有设备（含本机）等权分布在圆内，不再固定本机居中。',
   ].join('\n');
   let st = {
-    status: 'idle', mode: 'portable', currentVersion: '1.4.0', latestVersion: '', notes: '', releaseUrl: 'https://github.com/IBUSHIVIP/Send-King/releases', downloadUrl: '', assetName: '', size: 0, percent: 0, error: '', publishedAt: '', checkedAt: 0, platform: 'win32', arch: 'x64',
+    status: 'idle', mode: 'portable', currentVersion: '1.5.0', latestVersion: '', notes: '', releaseUrl: 'https://github.com/IBUSHIVIP/Send-King/releases', downloadUrl: '', assetName: '', size: 0, percent: 0, error: '', publishedAt: '', checkedAt: 0, platform: 'win32', arch: 'x64',
   };
   let timer = null;
   const fake = {
@@ -202,7 +208,7 @@ function createFakeUpdater(app) {
       app.push();
       await sleep(120);
       st = {
-        ...st, status: 'available', latestVersion: '1.4.0', notes, assetName: 'Send-King-1.4.0-win-x64.exe', size: 96900000, publishedAt: new Date().toISOString(), checkedAt: Date.now(), downloadUrl: 'https://github.com/IBUSHIVIP/Send-King/releases/tag/v1.4.0',
+        ...st, status: 'available', latestVersion: '1.6.0', notes, assetName: 'Send-King-1.6.0-win-x64.exe', size: 96900000, publishedAt: new Date().toISOString(), checkedAt: Date.now(), downloadUrl: 'https://github.com/IBUSHIVIP/Send-King/releases/tag/v1.6.0',
       };
       app.push();
       return { ...st };
@@ -268,7 +274,8 @@ async function main() {
   await launch('A', 'MateBook', 'laptop');
   await waitDom(wins.A, () => {
     const el = document.querySelector('#stage-status');
-    return !!(el && el.textContent.includes('同频'));
+    const lan = document.querySelector('#lan-card .lan-title');
+    return !!(el && el.textContent.trim() && lan && lan.textContent.trim());
   });
   // 首次启动的新手引导（默认第一步）
   await waitDom(wins.A, () => {
@@ -290,6 +297,18 @@ async function main() {
   await waitDom(wins.A, () => document.querySelectorAll('#orbit .bubble-slot').length === 4);
   await shot(wins.A, '02-circle-4devices-light.png', 1400);
 
+  console.log('点按圈内设备查看详情…');
+  const cId = st('C').self.id;
+  await clickIn(wins.A, `#orbit .bubble-slot[data-id="${cId}"]`);
+  await waitDom(wins.A, () => {
+    const pop = document.querySelector('#device-popover');
+    const title = document.querySelector('#device-popover-title');
+    return !!(pop && !pop.hidden && title && title.textContent === '办公 PC' && document.querySelector('.device-pop-grid dd'));
+  }, 4000, 'device detail popover');
+  await shot(wins.A, '03-device-detail-light.png', 500);
+  await clickIn(wins.A, '#device-popover [data-action="close-device-info"]');
+  await waitDom(wins.A, () => !!document.querySelector('#device-popover[hidden]'));
+
 console.log('A 取得发送权并添加文件…');
   await post(apps.A.port, '/api/token/action', { action: 'acquire', paths: [fx.pdf, fx.xlsx, fx.iso, fx.photos] });
   await waitFor(() => holderIsA() && st('A').draft.files.length >= 4, 8000, 80, 'A preparing');
@@ -309,7 +328,6 @@ console.log('A 取得发送权并添加文件…');
   await sleep(300);
 
   console.log('A 切换到「指定设备」…');
-  const cId = st('C').self.id;
   await post(apps.A.port, '/api/draft/targets', { targets: [cId] });
   await waitDom(wins.A, () => !!document.querySelector('.mode-tabs[data-mode="pick"]') && !!document.querySelector('.bubble-slot.is-selectable.is-selected'));
   await shot(wins.A, '06-preparing-pick-light.png', 800);

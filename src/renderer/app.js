@@ -58,6 +58,8 @@
 
   const ICON = {
     wifi: svg('<path d="M2 9.2a15.5 15.5 0 0 1 20 0"/><path d="M5.2 12.6a10.8 10.8 0 0 1 13.6 0"/><path d="M8.6 16a5.8 5.8 0 0 1 6.8 0"/><circle cx="12" cy="19.3" r="1" fill="currentColor" stroke="none"/>'),
+    ethernet: svg('<rect x="4" y="4" width="16" height="14" rx="2"/><path d="M8 21h8M12 18v3"/><path d="M8 10h8M8 13.5h5"/>'),
+    spark: svg('<circle cx="12" cy="12" r="2.6"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9L18 18M18 6l-2.1 2.1M8.1 15.9L6 18"/>'),
     clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
     send: svg('<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'),
     inbox: svg('<path d="M3 13l3-7h12l3 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>'),
@@ -85,6 +87,8 @@
     watch: svg('<circle cx="12" cy="12" r="5"/><path d="M9.5 7L9 2.5h6L14.5 7M9.5 17L9 21.5h6L14.5 17"/>'),
   };
   const kindIcon = (kind) => KIND_ICON[kind] || KIND_ICON.laptop;
+  const KIND_LABEL = { laptop: '笔记本电脑', phone: '手机', tablet: '平板', desktop: '台式机', watch: '手表' };
+  const kindLabel = (kind) => KIND_LABEL[kind] || '设备';
 
   // ------------------------------------------------------------ 新手引导内容
   const ONBOARDING_STEPS = [
@@ -365,6 +369,8 @@
   let updateDismissedVersion = '';
   let updateReturnFocus = null;
   let updateNotesKey = '';
+  let deviceDetail = null; // { id, anchorEl, trigger } 当前打开的设备详情浮层
+  let detailSig = '';
 
   const me = () => state.self.id;
 
@@ -479,6 +485,8 @@
     renderHeader();
     renderCircle();
     renderSidePanel();
+    renderLanCard();
+    renderDeviceDetail();
     renderDock();
     renderReceivingDock();
     renderIncoming();
@@ -628,14 +636,40 @@
     return refs;
   }
 
+  // 圈内设备（含本机）统一分页排布；本机不再固定居中，所有设备等权分布在圆内。
+  function allCircleDevices() {
+    if (!state) return [];
+    return [{ device: state.self, isSelf: true }, ...state.peers.map((p) => ({ device: p, isSelf: false }))];
+  }
+
+  function circlePageData() {
+    const pageSize = getPageSize();
+    const all = allCircleDevices();
+    const totalPages = Math.max(1, Math.ceil(all.length / pageSize));
+    const page = Math.max(0, Math.min(circlePage, totalPages - 1));
+    return { pageSize, all, totalPages, page, pageDevices: all.slice(page * pageSize, page * pageSize + pageSize) };
+  }
+
+  function deviceIp(device, isSelf) {
+    if (isSelf) return (state.network && state.network.ip) || (device.addresses && device.addresses[0]) || '';
+    return device.ip || '';
+  }
+
+  function findCircleDevice(id) {
+    if (!state) return null;
+    if (state.self.id === id) return { device: state.self, isSelf: true };
+    const p = state.peers.find((x) => x.id === id);
+    return p ? { device: p, isSelf: false } : null;
+  }
+
   function renderCircle() {
     const orbit = $('#orbit');
     const stage = $('#stage');
+    if (!orbit || !stage || !state) return;
     const peers = state.peers;
-    const pageSize = getPageSize();
-    const totalPages = Math.max(1, Math.ceil(peers.length / pageSize));
-    circlePage = Math.max(0, Math.min(circlePage, totalPages - 1));
-    const pagePeers = peers.slice(circlePage * pageSize, circlePage * pageSize + pageSize);
+    const pageData = circlePageData();
+    circlePage = pageData.page;
+    const { totalPages, pageDevices } = pageData;
     const now = Date.now();
 
     // --- stage status line
@@ -650,17 +684,17 @@
       else if (a && a.phase === 'waiting') tokenText = `${t.holderName} 等待接收`;
       else tokenText = `${t.holderName} 正在发送`;
     }
+    // #stage-status 只承载发送权 / 发送进度；设备台数放在右侧「圈内设备」标题下，避免重复。
     const statusEl = $('#stage-status');
-    const statusText = `同频 ${peers.length + 1} 台 · ${tokenText}`;
+    const statusText = !t.holderId && peers.length === 0 ? '等待同频设备' : tokenText;
     if (statusEl.dataset.text !== statusText) {
       statusEl.dataset.text = statusText;
-      statusEl.innerHTML = `${ICON.wifi}<span>同频 ${peers.length + 1} 台 · ${esc(tokenText)}</span>`;
+      statusEl.innerHTML = `${statusText === '等待同频设备' ? ICON.spark : ICON.wifi}<span>${esc(statusText)}</span>`;
     }
 
-    // --- prepare slots (self + peers on this page)
+    // --- prepare slots: this page's devices (self and peers are peers in the circle)
     const wanted = new Map();
-    wanted.set(state.self.id, { device: state.self, isSelf: true });
-    for (const p of pagePeers) wanted.set(p.id, { device: p, isSelf: false });
+    for (const item of pageDevices) wanted.set(item.device.id, item);
 
     for (const [id, refs] of bubbleEls) {
       if (!wanted.has(id)) {
@@ -671,8 +705,6 @@
 
     const selecting = t.holderId === me() && t.phase === 'preparing' && state.draft && Array.isArray(state.draft.targets);
     const selectedIds = selecting ? state.draft.targets : [];
-    const myId = me();
-    const selfSelected = true;
 
     for (const [id, { device, isSelf }] of wanted) {
       let refs = bubbleEls.get(id);
@@ -694,29 +726,37 @@
       } else {
         refs.badge.hidden = true;
       }
-      let cls = `bubble-slot ${info.cls}`;
+      const selectable = !isSelf && selecting;
+      let cls = `bubble-slot is-interactive ${info.cls}`;
       if (isSelf) cls += ' bubble--self-slot';
-      if (!isSelf && selecting) {
+      if (selectable) {
         cls += ' is-selectable';
         if (selectedIds.includes(id)) cls += ' is-selected';
       }
       if (!isSelf && freshUntil.get(id) > now) cls += ' is-new';
       if (refs.slot.className !== cls) refs.slot.className = cls;
-      const selectable = !isSelf && selecting;
+      refs.slot.tabIndex = 0;
+      refs.slot.setAttribute('role', 'button');
       if (selectable) {
         refs.slot.dataset.selectDevice = id;
+        delete refs.slot.dataset.deviceInfo;
         refs.slot.setAttribute('aria-pressed', String(selectedIds.includes(id)));
-        refs.slot.tabIndex = 0;
-        refs.slot.setAttribute('role', 'button');
+        refs.slot.title = `${device.name} · 点按${selectedIds.includes(id) ? '取消选择' : '选为接收设备'}`;
       } else {
         delete refs.slot.dataset.selectDevice;
         refs.slot.removeAttribute('aria-pressed');
-        refs.slot.tabIndex = -1;
-        refs.slot.setAttribute('role', 'listitem');
+        refs.slot.dataset.deviceInfo = id;
+        refs.slot.setAttribute('aria-haspopup', 'dialog');
+        refs.slot.title = `${device.name}${isSelf ? '（本机）' : ''} · 点按查看详情`;
       }
-      const aria = `${device.name}${isSelf ? '（本机）' : ''}，${info.status}${selectable ? (selectedIds.includes(id) ? '，已选择为接收设备' : '，点按选择为接收设备') : ''}`;
+      const aria = selectable
+        ? `${device.name}，${info.status}${selectedIds.includes(id) ? '，已选择为接收设备' : '，点按选择为接收设备'}`
+        : `${device.name}${isSelf ? '（本机）' : ''}，${info.status}，点按查看详情`;
       if (refs.slot.getAttribute('aria-label') !== aria) refs.slot.setAttribute('aria-label', aria);
     }
+
+    const visibleIds = new Set(pageDevices.map((x) => x.device.id));
+    if (deviceDetail && !visibleIds.has(deviceDetail.id)) closeDeviceInfo(false);
 
     // --- empty circle: ghost bubbles + hint
     const empty = peers.length === 0;
@@ -744,6 +784,7 @@
 
     // --- pager
     const pager = $('#pager');
+    stage.classList.toggle('has-pager', totalPages > 1);
     if (totalPages > 1) {
       pager.hidden = false;
       const sig = `p${circlePage}/${totalPages}`;
@@ -759,59 +800,100 @@
     }
 
     layoutOrbit();
-    void myId;
-    void selfSelected;
   }
 
-  // --------------------------------------------------------- 右栏：圈内速览
+  // ----------------------------------------------------- 圈左下角：局域网信息
+  function renderLanCard() {
+    const card = $('#lan-card');
+    if (!card || !state) return;
+    const net = state.network || {};
+    const netSig = JSON.stringify([
+      net.available,
+      net.type,
+      net.title,
+      net.ip,
+      net.prefix,
+      net.interfaceName,
+      (net.interfaces || []).map((x) => [x.name, x.address]),
+    ]);
+    if (sigs.lanCard === netSig) return;
+    sigs.lanCard = netSig;
+
+    if (!net.available) {
+      card.classList.add('is-offline');
+      card.dataset.type = 'none';
+      card.innerHTML = `<span class="lan-ico" aria-hidden="true">${ICON.wifi}</span><span class="lan-main"><span class="lan-title">未连接局域网</span><span class="lan-sub">请连接 Wi-Fi 或有线网络</span></span>`;
+      card.title = '未检测到可用的局域网连接';
+      card.setAttribute('aria-label', '当前未连接局域网');
+      return;
+    }
+    const type = net.type || 'lan';
+    const title = net.title || net.typeLabel || '局域网';
+    const ip = net.ip || '未获取 IP';
+    const iface = net.interfaceName || '';
+    card.classList.remove('is-offline');
+    card.dataset.type = type;
+    card.innerHTML = `<span class="lan-ico" aria-hidden="true">${type === 'wifi' ? ICON.wifi : ICON.ethernet}</span>
+      <span class="lan-main"><span class="lan-title">${esc(title)}</span><span class="lan-sub"><span class="lan-ip">${esc(ip)}</span>${iface ? `<span class="lan-iface"> · ${esc(iface)}</span>` : ''}</span></span>`;
+    const full = `${title} · ${ip}${net.prefix ? `/${net.prefix}` : ''}${iface ? ` · ${iface}` : ''}`;
+    card.title = full;
+    card.setAttribute('aria-label', `当前局域网：${title}，IP ${ip}${iface ? `，网卡 ${iface}` : ''}`);
+  }
+
+  // --------------------------------------------------------- 右栏：圈内设备
   function renderSidePanel() {
     if (!state) return;
     const t = state.token;
     const myId = me();
-    let tokenText;
-    if (!t.holderId) tokenText = '发送权空闲';
-    else if (t.holderId === myId) tokenText = t.phase === 'preparing' ? '我在准备发送' : '我正在发送';
-    else tokenText = t.phase === 'preparing' ? `${t.holderName} 准备发送` : `${t.holderName} 正在发送`;
-    const overview = $('#side-overview');
-    const overviewText = `同频 ${state.peers.length + 1} 台 · ${tokenText}`;
-    if (overview && overview.textContent !== overviewText) overview.textContent = overviewText;
-
     const selecting = t.holderId === myId && t.phase === 'preparing' && state.draft && Array.isArray(state.draft.targets);
     const selectedIds = selecting ? state.draft.targets : [];
-    const devices = [{ device: state.self, isSelf: true }, ...state.peers.map((p) => ({ device: p, isSelf: false }))];
+    const devices = allCircleDevices();
+
+    // 标题副文案只负责设备台数与交互提示；发送权状态交给圈顶部胶囊，避免重复。
+    const overview = $('#side-overview');
+    const overviewText = `同频 ${devices.length} 台 · ${selecting ? '点按设备勾选目标' : '点按查看详情'}`;
+    if (overview && overview.textContent !== overviewText) overview.textContent = overviewText;
+
+    // 右栏是「设备目录」：只展示身份（类型 · IP）与可点按提示，实时状态留给圈内气泡和左栏进度，
+    // 指定设备模式下每行变为带勾选框的选择按钮。
     const items = devices.map(({ device, isSelf }) => {
       const info = bubbleInfo(device, isSelf);
       const selectable = !isSelf && selecting;
       const selected = selectable && selectedIds.includes(device.id);
-      const statusCls =
-        info.cls === 'is-preparing' || info.cls === 'is-sending' || info.cls === 'is-queued'
-          ? ' is-active'
-          : info.cls === 'is-receiving' || info.cls === 'is-done'
-            ? ' is-success'
-            : '';
+      const ip = deviceIp(device, isSelf);
+      // 本机 IP 已在圈左下角局域网卡片展示，这里只显示设备类型，避免重复与截断。
+      const meta = isSelf ? kindLabel(device.kind) : [kindLabel(device.kind), ip].filter(Boolean).join(' · ');
       const inner = `<span class="side-device-ico${isSelf ? ' is-self' : ''}" aria-hidden="true">${kindIcon(device.kind)}</span>
-        <span class="side-device-main"><span class="side-device-name">${esc(device.name)}</span><span class="side-device-status${statusCls}">${esc(info.status)}</span></span>
-        ${isSelf ? '<span class="side-tag">本机</span>' : selectable ? `<span class="side-check" aria-hidden="true">${ICON.check}</span>` : ''}`;
+        <span class="side-device-main"><span class="side-device-name">${esc(device.name)}</span><span class="side-device-meta">${esc(meta)}</span></span>
+        ${selectable
+          ? `<span class="side-check" aria-hidden="true">${ICON.check}</span>`
+          : isSelf
+            ? '<span class="side-tag">本机</span>'
+            : `<span class="side-chevron" aria-hidden="true">${ICON.chevronRight}</span>`}`;
+      const label = selectable
+        ? `${device.name}，${info.status}${selected ? '，已选择为接收设备' : '，点按选择为接收设备'}`
+        : `${device.name}${isSelf ? '（本机）' : ''}，${info.status}${ip ? `，IP ${ip}` : ''}，点按查看详情`;
       const row = selectable
-        ? `<li><button class="side-device is-selectable" type="button" data-select-device="${esc(device.id)}" aria-pressed="${selected}" aria-label="${esc(device.name)}，${esc(info.status)}${selected ? '，已选择为接收设备' : '，点按选择为接收设备'}">${inner}</button></li>`
-        : `<li><div class="side-device" aria-label="${esc(device.name)}${isSelf ? '（本机）' : ''}，${esc(info.status)}">${inner}</div></li>`;
-      return { sig: [device.id, device.name, device.kind, isSelf, info.cls, info.status, selectable, selected], row };
+        ? `<li><button class="side-device is-selectable" type="button" data-select-device="${esc(device.id)}" aria-pressed="${selected}" aria-label="${esc(label)}">${inner}</button></li>`
+        : `<li><button class="side-device is-clickable" type="button" data-device-info="${esc(device.id)}" aria-haspopup="dialog" aria-label="${esc(label)}">${inner}</button></li>`;
+      return { sig: [device.id, device.name, device.kind, isSelf, ip, selectable, selected], row };
     });
     const devSig = JSON.stringify(items.map((x) => x.sig));
     const listEl = $('#side-devices');
     if (listEl && sigs.sideDevices !== devSig) {
       const active = document.activeElement;
-      const activeDev = active && listEl.contains(active) && active.dataset ? active.dataset.selectDevice : null;
+      const activeSel = active && listEl.contains(active) && active.dataset ? active.dataset.selectDevice || null : null;
+      const activeInfo = active && listEl.contains(active) && active.dataset ? active.dataset.deviceInfo || null : null;
       sigs.sideDevices = devSig;
       listEl.innerHTML = items.map((x) => x.row).join('');
-      if (activeDev) {
-        const btn = [...listEl.querySelectorAll('[data-select-device]')].find((el) => el.dataset.selectDevice === activeDev);
+      if (activeSel) {
+        const btn = [...listEl.querySelectorAll('[data-select-device]')].find((el) => el.dataset.selectDevice === activeSel);
+        if (btn) btn.focus({ preventScroll: true });
+      } else if (activeInfo) {
+        const btn = [...listEl.querySelectorAll('[data-device-info]')].find((el) => el.dataset.deviceInfo === activeInfo);
         if (btn) btn.focus({ preventScroll: true });
       }
     }
-    const countEl = $('#side-devices-count');
-    const countText = `${devices.length} 台`;
-    if (countEl && countEl.textContent !== countText) countEl.textContent = countText;
 
     const recent = state.history.slice(0, 3);
     const recentSig = JSON.stringify(
@@ -849,21 +931,169 @@
     }
   }
 
-  // 圆形气泡布局比例（相对大圆半径 R）：
-  // orbit = 环绕设备中心到圈心的距离，dia = 设备气泡直径，ghost = 空圈占位气泡直径。
-  // 同圈越拥挤，气泡越小、轨道略外移，保证设备之间留有空隙且不越过圆圈边界。
+  // --------------------------------------------------- 设备详情浮层 + 点击动画
+  function pulseBubbleTap(slot) {
+    if (!slot || REDUCED_MOTION) return;
+    slot.classList.remove('is-tapped');
+    void slot.offsetWidth;
+    slot.classList.add('is-tapped');
+    clearTimeout(slot.__tapTimer);
+    slot.__tapTimer = setTimeout(() => slot.classList.remove('is-tapped'), 560);
+  }
+
+  function positionDevicePopover() {
+    const pop = $('#device-popover');
+    if (!pop || pop.hidden || !deviceDetail) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const sheet = vw <= 640;
+    pop.classList.toggle('is-sheet', sheet);
+    if (sheet) {
+      pop.style.left = '';
+      pop.style.top = '';
+      pop.style.transformOrigin = '';
+      return;
+    }
+    const rect = pop.getBoundingClientRect();
+    const w = rect.width || 280;
+    const h = rect.height || 210;
+    let anchor = null;
+    if (deviceDetail.anchorEl && document.contains(deviceDetail.anchorEl)) {
+      try {
+        anchor = deviceDetail.anchorEl.getBoundingClientRect();
+      } catch {
+        anchor = null;
+      }
+    }
+    if (!anchor || (!anchor.width && !anchor.height)) {
+      anchor = { left: vw / 2, top: vh / 2, width: 0, height: 0, right: vw / 2, bottom: vh / 2 };
+    }
+    const gap = 10;
+    let left = anchor.left + anchor.width / 2 - w / 2;
+    left = Math.max(12, Math.min(vw - w - 12, left));
+    let top = anchor.bottom + gap;
+    let below = true;
+    if (top + h > vh - 12) {
+      top = anchor.top - h - gap;
+      below = false;
+    }
+    if (top < 12) top = 12;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    const ox = Math.max(18, Math.min(w - 18, anchor.left + anchor.width / 2 - left));
+    pop.style.transformOrigin = `${Math.round(ox)}px ${below ? '0%' : '100%'}`;
+  }
+
+  function renderDeviceDetail(forceOpen = false) {
+    const pop = $('#device-popover');
+    if (!pop) return;
+    if (!deviceDetail) {
+      if (!pop.hidden) {
+        pop.hidden = true;
+        pop.innerHTML = '';
+        pop.classList.remove('is-sheet');
+      }
+      return;
+    }
+    const found = findCircleDevice(deviceDetail.id);
+    if (!found) {
+      closeDeviceInfo(false);
+      return;
+    }
+    const { device, isSelf } = found;
+    const info = bubbleInfo(device, isSelf);
+    const ip = deviceIp(device, isSelf);
+    const port = device.port || (isSelf ? state.self.port : '');
+    const trusted = state.settings && Array.isArray(state.settings.trusted) ? state.settings.trusted : [];
+    const trust = trusted.some((t) => t && t.id === device.id) ? '已信任 · 自动接收' : '每次接收前确认';
+    const fourthLabel = isSelf ? '所在网络' : '接收方式';
+    const fourthValue = isSelf ? (state.network && (state.network.title || state.network.typeLabel)) || '局域网' : trust;
+    const dotCls =
+      info.cls === 'is-preparing' || info.cls === 'is-sending' || info.cls === 'is-queued'
+        ? ' is-active'
+        : info.cls === 'is-receiving' || info.cls === 'is-done'
+          ? ' is-success'
+          : '';
+    const sig = JSON.stringify([device.id, device.name, device.kind, info.cls, info.status, ip, port, fourthLabel, fourthValue, isSelf]);
+    if (forceOpen || pop.hidden || sig !== detailSig) {
+      const hadFocus = pop.contains(document.activeElement);
+      detailSig = sig;
+      pop.hidden = false;
+      pop.innerHTML = `
+        <div class="device-pop-head">
+          <span class="device-pop-ico${isSelf ? ' is-self' : ''}" aria-hidden="true">${kindIcon(device.kind)}</span>
+          <span class="device-pop-head-main">
+            <span class="device-pop-kicker">${isSelf ? '本机' : '圈内设备'}</span>
+            <h3 class="device-pop-title" id="device-popover-title">${esc(device.name)}</h3>
+          </span>
+          <button class="icon-btn device-pop-close" type="button" data-action="close-device-info" aria-label="关闭设备详情">${ICON.x}</button>
+        </div>
+        <div class="device-pop-status"><span class="device-pop-dot${dotCls}" aria-hidden="true"></span><span class="device-pop-status-text${dotCls}">${esc(info.status)}</span>${isSelf ? '<span class="side-tag">本机</span>' : ''}</div>
+        <dl class="device-pop-grid">
+          <div><dt>设备类型</dt><dd>${esc(kindLabel(device.kind))}</dd></div>
+          <div><dt>IP 地址</dt><dd class="is-mono">${esc(ip || '未获取')}</dd></div>
+          <div><dt>端口</dt><dd class="is-mono">${port ? esc(String(port)) : '—'}</dd></div>
+          <div><dt>${fourthLabel}</dt><dd>${esc(fourthValue)}</dd></div>
+        </dl>`;
+      if (hadFocus) {
+        const closeBtn = $('[data-action="close-device-info"]', pop);
+        if (closeBtn) closeBtn.focus({ preventScroll: true });
+      }
+    } else {
+      pop.hidden = false;
+    }
+    positionDevicePopover();
+    if (forceOpen) {
+      const closeBtn = $('[data-action="close-device-info"]', pop);
+      if (closeBtn) closeBtn.focus({ preventScroll: true });
+    }
+  }
+
+  function openDeviceInfo(id, anchorEl, trigger) {
+    if (!findCircleDevice(id)) return;
+    deviceDetail = { id, anchorEl: anchorEl || trigger || null, trigger: trigger || anchorEl || null };
+    detailSig = '';
+    renderDeviceDetail(true);
+  }
+
+  function closeDeviceInfo(restoreFocus = true) {
+    if (!deviceDetail) return;
+    const trigger = deviceDetail.trigger;
+    deviceDetail = null;
+    detailSig = '';
+    const pop = $('#device-popover');
+    if (pop) {
+      pop.hidden = true;
+      pop.innerHTML = '';
+      pop.classList.remove('is-sheet');
+      pop.style.left = '';
+      pop.style.top = '';
+      pop.style.transformOrigin = '';
+    }
+    if (restoreFocus && trigger && document.contains(trigger)) {
+      try {
+        trigger.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  // 圆形气泡布局比例（相对大圆半径 R），按本页设备总数（含本机）计算：
+  // 所有设备等权分布在同一条内环上，不设中心设备；orbit = 中心到圈心距离，
+  // dia = 所有设备共用的气泡直径，ghost = 空圈占位气泡直径。
+  // 气泡沿环均匀分布，相邻圆心距始终大于气泡直径，设备越多气泡越小、轨道略外移。
   const BUBBLE_REL = {
-    0: { orbit: 0.54, dia: 0.3, ghost: 0.28 },
-    1: { orbit: 0.6, dia: 0.48 },
-    2: { orbit: 0.57, dia: 0.48 },
-    3: { orbit: 0.56, dia: 0.48 },
-    4: { orbit: 0.57, dia: 0.48 },
-    5: { orbit: 0.58, dia: 0.38 },
-    6: { orbit: 0.59, dia: 0.36 },
+    1: { orbit: 0.54, dia: 0.46, ghost: 0.26 },
+    2: { orbit: 0.46, dia: 0.46 },
+    3: { orbit: 0.5, dia: 0.42 },
+    4: { orbit: 0.52, dia: 0.38 },
+    5: { orbit: 0.55, dia: 0.32 },
+    6: { orbit: 0.57, dia: 0.28 },
+    7: { orbit: 0.58, dia: 0.25 },
   };
-  // 环绕设备起始角度（度）：避开正上方状态胶囊与正下方分页胶囊；
-  // 4 台时落在四个斜角，与参考图的环绕观感一致。
-  const BUBBLE_START = { 1: -45, 2: -45, 3: -30, 4: -135, 5: -54, 6: -60 };
+  // 起始角度（度）：4 台落在四个斜角避开顶部状态胶囊与底部信息卡；其余从正上方起均匀分布。
+  const BUBBLE_START = { 1: 0, 2: -90, 3: -90, 4: -135, 5: -90, 6: -90, 7: -90 };
 
   function layoutOrbit() {
     const stage = $('#stage');
@@ -872,20 +1102,16 @@
     const w = stage.clientWidth;
     const h = stage.clientHeight;
     if (!w || !h) return;
-    const peers = state.peers;
-    const pageSize = getPageSize();
-    const totalPages = Math.max(1, Math.ceil(peers.length / pageSize));
-    const page = Math.min(circlePage, totalPages - 1);
-    const pagePeers = peers.slice(page * pageSize, page * pageSize + pageSize);
-    const total = pagePeers.length;
-    const empty = total === 0;
+    const { pageDevices } = circlePageData();
+    const total = pageDevices.length;
+    const empty = state.peers.length === 0;
     const blocked = empty && localNetworkBlocked();
 
     // 正圆 Send-圈：直径取水平与垂直可用空间的较小值，尽量占满舞台并保持完整正圆。
-    // 空圈时在底部预留提示文案的高度，其余情况圆圈铺满，分页胶囊悬浮在圆内底部。
+    // 空圈时底部为静候文案与局域网信息卡预留高度；有设备时圆圈铺满（底部悬浮信息卡与分页胶囊）。
     const marginX = w < 640 ? 10 : 16;
     const topPad = w < 640 ? 8 : 12;
-    const bottomReserve = empty ? (blocked ? 150 : 94) : 0;
+    const bottomReserve = empty ? (blocked ? 166 : 132) : 0;
     const bottomPad = w < 640 ? 8 : 12;
     const ringSize = Math.max(120, Math.min(w - marginX * 2, h - topPad - bottomReserve - bottomPad));
     const radius = ringSize / 2;
@@ -893,15 +1119,14 @@
     stage.style.setProperty('--ring', `${Math.round(ringSize)}px`);
     stage.style.setProperty('--ring-cy', `${cy.toFixed(1)}px`);
 
-    const rel = BUBBLE_REL[Math.min(6, total)] || BUBBLE_REL[6];
+    const rel = BUBBLE_REL[Math.min(7, Math.max(1, total))] || BUBBLE_REL[6];
     const dia = radius * rel.dia;
-    const selfDia = empty ? radius * 0.46 : dia * 1.03;
     const ghostDia = empty ? radius * rel.ghost : 0;
-    const icon = Math.max(16, Math.round(dia * 0.22));
-    const nameSize = Math.max(10, Math.min(16, dia * 0.115));
-    const statusSize = Math.max(9.5, Math.min(12.5, dia * 0.086));
+    const icon = Math.max(16, Math.round(dia * 0.24));
+    const nameSize = Math.max(10.5, Math.min(16, dia * 0.125));
+    const statusSize = Math.max(9.5, Math.min(12.5, dia * 0.092));
     stage.style.setProperty('--node-dia', `${Math.round(dia)}px`);
-    stage.style.setProperty('--node-dia-self', `${Math.round(selfDia)}px`);
+    stage.style.setProperty('--node-dia-self', `${Math.round(dia)}px`);
     stage.style.setProperty('--node-icon', `${icon}px`);
     stage.style.setProperty('--node-name-size', `${nameSize.toFixed(1)}px`);
     stage.style.setProperty('--node-status-size', `${statusSize.toFixed(1)}px`);
@@ -909,21 +1134,15 @@
 
     const orbitR = radius * rel.orbit;
     const visible = new Set();
-    const selfRefs = bubbleEls.get(state.self.id);
-    if (selfRefs) {
-      selfRefs.slot.style.transform = 'translate(0px, 0px)';
-      visible.add(state.self.id);
-    }
-    const start = (BUBBLE_START[total] ?? -60) * (Math.PI / 180);
-    pagePeers.forEach((p, i) => {
-      const angle = start + (i * 2 * Math.PI) / total;
-      const x = Math.cos(angle) * orbitR;
-      const y = Math.sin(angle) * orbitR;
-      const refs = bubbleEls.get(p.id);
-      if (refs) {
-        refs.slot.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-        visible.add(p.id);
-      }
+    const start = ((BUBBLE_START[total] ?? -90) * Math.PI) / 180;
+    pageDevices.forEach(({ device }, i) => {
+      const refs = bubbleEls.get(device.id);
+      if (!refs) return;
+      // 只有一台设备时居中显示；两台及以上全部均匀分布在环上，不再区分中心与环绕。
+      const x = total > 1 ? Math.cos(start + (i * 2 * Math.PI) / total) * orbitR : 0;
+      const y = total > 1 ? Math.sin(start + (i * 2 * Math.PI) / total) * orbitR : 0;
+      refs.slot.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      visible.add(device.id);
     });
     for (const [id, refs] of bubbleEls) {
       if (!visible.has(id)) refs.slot.style.transform = 'translate(0px, 0px)';
@@ -956,20 +1175,11 @@
   function prepareTargetsPanelHTML(d) {
     const pick = Array.isArray(d.targets);
     const sel = pick ? d.targets : [];
+    // 设备选择统一放在右栏「圈内设备」与圈内气泡里，左栏只解释规则和显示已选台数。
     const hint = pick
-      ? '只发给下方选中的设备，可以同时选多台；没选中的不会被邀请。'
+      ? `点按圈内设备，或在「圈内设备」里勾选${state.peers.length ? '' : '；圈内还没有其他设备'}。${sel.length ? `已选 ${sel.length} 台。` : '至少选 1 台才能发布。'}`
       : '同时发给圈内所有其他设备，各自决定是否接收。';
-    const chips = pick
-      ? `<div class="device-chips" role="group" aria-label="选择接收设备">${
-          state.peers
-            .map(
-              (p) =>
-                `<button class="select-chip" type="button" data-select-device="${esc(p.id)}" aria-pressed="${sel.includes(p.id)}">${kindIcon(p.kind)}<span>${esc(p.name)}</span></button>`
-            )
-            .join('') || '<span class="t-footnote t-secondary">圈内还没有其他设备</span>'
-        }</div>`
-      : '';
-    return `<p class="mode-hint">${hint}</p>${chips}`;
+    return `<p class="mode-hint">${esc(hint)}</p>`;
   }
 
   function syncPrepare(d) {
@@ -983,13 +1193,8 @@
     if (tabPick) tabPick.setAttribute('aria-selected', String(pick));
     const panel = $('#target-panel');
     if (panel) {
-      const activeDev = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.selectDevice : null;
       panel.innerHTML = prepareTargetsPanelHTML(d);
       panel.setAttribute('aria-labelledby', pick ? 'mode-tab-pick' : 'mode-tab-all');
-      if (activeDev) {
-        const chip = [...panel.querySelectorAll('[data-select-device]')].find((el) => el.dataset.selectDevice === activeDev);
-        if (chip) chip.focus({ preventScroll: true });
-      }
     }
     const totalTargets = pick ? sel.length : state.peers.length;
     const canPublish = d.files.length > 0 && totalTargets > 0 && state.peers.length > 0;
@@ -1108,7 +1313,7 @@
         <div class="dock-card">
           <div class="dock-head">
             <div class="dock-head-main">
-              <span class="pill pill--accent">${ICON.clock}<span id="occupied-activity">${esc(t.holderName)} 正在准备</span></span>
+              <span class="dock-title">发送权使用中</span>
               <span class="t-footnote t-secondary">同一时间只有一台设备可以发送</span>
             </div>
             ${
@@ -1125,7 +1330,6 @@
         </div>`,
         'occupied'
       );
-      updateOccupiedLive();
       return;
     }
 
@@ -1138,7 +1342,6 @@
       <div class="dock-card">
         <div class="dock-head">
           <div class="dock-head-main">
-            <span class="pill pill--green">${ICON.check}<span>发送权空闲</span></span>
             <span class="dock-title">把文件分享给圈里的人</span>
           </div>
           <button class="btn btn--prominent" type="button" data-action="acquire">${ICON.send}<span>发送文件</span></button>
@@ -1228,20 +1431,6 @@
         else barEl.style.width = `${Math.min(100, r.percent || 0)}%`;
       }
     }
-  }
-
-  function updateOccupiedLive() {
-    const el = $('#occupied-activity');
-    if (!el || !state) return;
-    const t = state.token;
-    if (!t.holderId) return;
-    const a = state.activities[t.holderId];
-    let text;
-    if (t.phase === 'preparing') text = `${t.holderName} 正在选择文件 · ${Math.max(0, Math.ceil((t.expiresAt - Date.now()) / 1000))}s`;
-    else if (a && a.phase === 'transferring') text = `${t.holderName} 正在发送 ${Math.floor(a.percent || 0)}%${a.etaMs != null ? ` · ${fmtEta(a.etaMs)}` : ''}`;
-    else if (a && a.phase === 'waiting') text = `${t.holderName} 等待对方确认`;
-    else text = `${t.holderName} 正在发送`;
-    el.textContent = text;
   }
 
   function renderReceivingDock() {
@@ -2034,8 +2223,7 @@
       const text = el.dataset.count === 'short' ? `${sec}s` : `${sec} 秒`;
       if (el.textContent !== text) el.textContent = text;
     });
-    if (state && state.token.holderId) updateOccupiedLive();
-  }
+      }
 
   // ------------------------------------------------------------------ actions
   async function toastError(res, fallback) {
@@ -2233,13 +2421,19 @@
         break;
       }
       case 'page-prev': {
+        closeDeviceInfo(false);
         circlePage = Math.max(0, circlePage - 1);
         renderCircle();
         break;
       }
       case 'page-next': {
+        closeDeviceInfo(false);
         circlePage += 1;
         renderCircle();
+        break;
+      }
+      case 'close-device-info': {
+        closeDeviceInfo();
         break;
       }
       case 'check-update': {
@@ -2393,6 +2587,7 @@
 
   function switchView(name) {
     if (!['circle', 'history', 'settings'].includes(name)) return;
+    if (name !== 'circle' && deviceDetail) closeDeviceInfo(false);
     const changed = currentView !== name;
     currentView = name;
     $$('.view').forEach((v) => {
@@ -2431,6 +2626,21 @@
     }
     if (e.target.closest && e.target.closest('#confirm-sheet')) return;
 
+    // 设备详情浮层：点外部关闭；点气泡或右侧设备行打开/切换，指定设备模式下点按仍为勾选。
+    if (deviceDetail && !e.target.closest('#device-popover') && !e.target.closest('[data-device-info]') && !e.target.closest('[data-select-device]')) {
+      closeDeviceInfo(false);
+    }
+    const infoBtn = e.target.closest ? e.target.closest('[data-device-info]') : null;
+    if (infoBtn) {
+      const slot = infoBtn.closest('.bubble-slot');
+      if (slot) pulseBubbleTap(slot);
+      const id = infoBtn.dataset.deviceInfo;
+      const sameTrigger = deviceDetail && deviceDetail.id === id && deviceDetail.trigger === infoBtn;
+      if (sameTrigger) closeDeviceInfo();
+      else openDeviceInfo(id, slot ? slot.querySelector('.bubble') || slot : infoBtn, infoBtn);
+      return;
+    }
+
     const viewBtn = e.target.closest('.nav-item, .tab');
     if (viewBtn) {
       switchView(viewBtn.dataset.view);
@@ -2443,6 +2653,9 @@
 
     const selectBtn = e.target.closest('[data-select-device]');
     if (selectBtn) {
+      const slot = selectBtn.closest('.bubble-slot');
+      if (slot) pulseBubbleTap(slot);
+      closeDeviceInfo(false);
       toggleSelectDevice(selectBtn.dataset.selectDevice);
       return;
     }
@@ -2551,11 +2764,27 @@
       }
       return;
     }
+    if (deviceDetail && e.key === 'Escape') {
+      e.preventDefault();
+      closeDeviceInfo();
+      return;
+    }
     if (e.key === 'Enter' || e.key === ' ') {
       const el = document.activeElement;
       if (el && el.dataset && el.dataset.selectDevice) {
         e.preventDefault();
+        const slot = el.closest('.bubble-slot');
+        if (slot) pulseBubbleTap(slot);
+        closeDeviceInfo(false);
         toggleSelectDevice(el.dataset.selectDevice);
+        return;
+      }
+      if (el && el.dataset && el.dataset.deviceInfo) {
+        e.preventDefault();
+        const slot = el.closest('.bubble-slot');
+        if (slot) pulseBubbleTap(slot);
+        if (deviceDetail && deviceDetail.id === el.dataset.deviceInfo && deviceDetail.trigger === el) closeDeviceInfo();
+        else openDeviceInfo(el.dataset.deviceInfo, slot ? slot.querySelector('.bubble') || slot : el, el);
         return;
       }
     }
@@ -2644,13 +2873,18 @@
     const navEl = $('#top-nav');
     if (navEl) navRo.observe(navEl);
     window.addEventListener('resize', () => {
-      circlePage = Math.min(circlePage, Math.max(0, Math.ceil((state ? state.peers.length : 0) / getPageSize()) - 1));
+      const totalDevices = state ? state.peers.length + 1 : 1;
+      circlePage = Math.min(circlePage, Math.max(0, Math.ceil(totalDevices / getPageSize()) - 1));
       updateNavIndicator();
       if (state) {
         renderHeader();
         renderCircle();
       }
+      if (deviceDetail) positionDevicePopover();
     });
+    window.addEventListener('scroll', () => {
+      if (deviceDetail) positionDevicePopover();
+    }, true);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => updateNavIndicator()).catch(() => {});
 
     setInterval(tickCountdowns, 250);

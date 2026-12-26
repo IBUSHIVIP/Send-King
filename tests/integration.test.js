@@ -712,7 +712,7 @@ test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确�
   // 正圆 Send-圈：宽高同为 ringSize，圆形气泡在圈内等比缩放排布
   assert.match(js, /const ringSize = Math\.max\(120, Math\.min\(w - marginX \* 2, h - topPad - bottomReserve - bottomPad\)\)/);
   assert.match(js, /const BUBBLE_REL = \{/);
-  assert.match(js, /const BUBBLE_START = \{ 1: -45, 2: -45, 3: -30, 4: -135, 5: -54, 6: -60 \}/);
+  assert.match(js, /const BUBBLE_START = \{ 1: 0, 2: -90, 3: -90, 4: -135, 5: -90, 6: -90, 7: -90 \}/);
   assert.match(css, /\.stage::before\s*\{[\s\S]*?width:\s*var\(--ring\);\s*height:\s*var\(--ring\);\s*transform:\s*translate\(-50%, -50%\);\s*border-radius:\s*50%;\s*background:\s*var\(--ring-fill\)/);
   assert.match(css, /\.stage::after\s*\{[\s\S]*?width:\s*var\(--ring\);\s*height:\s*var\(--ring\);\s*transform:\s*translate\(-50%, -50%\);\s*border-radius:\s*50%/);
   // 圈视图精简：移除重复的页头标题与引导入口（引导仍保留在设置 → 帮助）
@@ -725,12 +725,13 @@ test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确�
   assert.doesNotMatch(css, /\.ob-ring-fill[^{]*\{[^}]*fill:\s*var\(--ring-fill\)/);
 });
 
-test('v1.2.8 + v1.3.0 + v1.4.0 截图验收：22 张截图与 README 更新齐全', () => {
+test('v1.2.8 + v1.3.0 + v1.4.0 + v1.6.0 截图验收：23 张截图与 README 更新齐全', () => {
   const root = path.join(__dirname, '..');
   const shots = [
     '00-onboarding-light.png',
     '01-empty-circle-light.png',
     '02-circle-4devices-light.png',
+    '03-device-detail-light.png',
     '04-preparing-light.png',
     '05-queued-light.png',
     '06-preparing-pick-light.png',
@@ -757,7 +758,7 @@ test('v1.2.8 + v1.3.0 + v1.4.0 截图验收：22 张截图与 README 更新齐�
     assert.ok(fs.statSync(p).size > 15000, `screenshot too small ${name}`);
   }
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.ok(readme.includes('22 张'), 'README should mention 22 screenshots');
+  assert.ok(readme.includes('23 张'), 'README should mention 23 screenshots');
   assert.ok(readme.includes('一传多'), 'README should describe 一传多 / 指定设备');
   assert.ok(readme.includes('新手引导'), 'README should describe onboarding');
   assert.ok(!readme.includes('每页最多 8 台'), 'README should reflect 6 per page');
@@ -1043,21 +1044,20 @@ test('v1.4.0 启动自动检查更新弹窗、圆形气泡 Send-圈布局与几�
   assert.match(css, /\.update-scrim\s*\{\s*z-index:\s*70;/);
   assert.match(css, /\.incoming-sheet, \.confirm-sheet, \.onboard-sheet, \.update-sheet/);
 
-  // 圆形气泡几何：相对大圆半径 R，自机居中、环绕设备不重叠、不越过圆圈边界
+  // 圆形气泡几何：所有设备（含本机）等权分布在同一条内环，相邻气泡不重叠、不越过边界
   const relSrc = js.match(/const BUBBLE_REL = (\{[\s\S]*?\});/);
   assert.ok(relSrc, 'BUBBLE_REL not found');
   const rel = Function(`return (${relSrc[1]})`)();
-  for (let n = 1; n <= 6; n++) {
+  for (let n = 1; n <= 7; n++) {
     const { orbit, dia } = rel[n];
-    const selfDia = dia * 1.03;
-    assert.ok(orbit - (selfDia + dia) / 2 >= 0.05, `n=${n}: 本机与环绕气泡间距不足`);
-    assert.ok(orbit + dia / 2 <= 0.86, `n=${n}: 气泡超出圆圈安全边界`);
+    assert.ok(orbit + dia / 2 <= 0.8, `n=${n}: 气泡超出圆圈安全边界`);
     if (n >= 2) {
       const chord = 2 * orbit * Math.sin(Math.PI / n);
       assert.ok(chord > dia + 0.02, `n=${n}: 相邻气泡重叠`);
     }
   }
-  assert.ok(rel[0].orbit + rel[0].ghost / 2 <= 0.7, '空圈占位气泡应在圈内');
+  assert.ok(rel[1].orbit + rel[1].ghost / 2 <= 0.7, '空圈占位气泡应在圈内');
+  assert.ok(rel[1].orbit - (rel[1].dia + rel[1].ghost) / 2 >= 0.05, '空圈占位气泡不应压住中心的本机');
 });
 
 test('v1.4.1 单实例：重复启动直接退出并把已有窗口恢复聚焦，不再继续 boot', () => {
@@ -1089,15 +1089,16 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
   const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-  // ---- 三栏布局：顶部通栏 + 左发送栏 + 中间正圆 Send-圈 + 右侧圈内速览
+  // ---- 三栏布局：顶部通栏 + 左发送栏 + 中间正圆 Send-圈 + 右侧圈内设备
   const layoutAt = html.indexOf('class="circle-layout"');
   const stageAt = html.indexOf('class="stage" id="stage"');
   const sendAt = html.indexOf('id="send-panel"');
   const infoAt = html.indexOf('id="info-panel"');
-  assert.ok(layoutAt > 0 && stageAt > layoutAt && sendAt > stageAt && infoAt > sendAt, 'DOM 顺序应为 圈 → 发送栏 → 速览栏（窄屏自然折为单列）');
-  for (const id of ['send-panel', 'info-panel', 'side-overview', 'side-devices', 'side-devices-count', 'side-recent', 'side-body']) {
+  assert.ok(layoutAt > 0 && stageAt > layoutAt && sendAt > stageAt && infoAt > sendAt, 'DOM 顺序应为 圈 → 发送栏 → 设备栏（窄屏自然折为单列）');
+  for (const id of ['send-panel', 'info-panel', 'side-overview', 'side-devices', 'side-recent', 'side-body', 'lan-card', 'device-popover']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
+  assert.ok(!html.includes('id="side-devices-count"'), '设备台数只在标题副文案出现一次，避免重复');
   assert.match(html, /id="dock"/);
   assert.match(html, /id="receiving-dock"/);
   assert.match(html, /data-action="open-history"/);
@@ -1117,13 +1118,14 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
   assert.match(css, /\.side-device-status\.is-active/);
   assert.match(css, /\.side-recent-ico\.is-received/);
 
-  // 渲染逻辑：圈内速览由 SSE 状态驱动，按签名增量更新设备与最近传输，不在每次进度推送时重建整栏
+  // 渲染逻辑：圈内设备由 SSE 状态驱动，按签名增量更新设备与最近传输，不在每次进度推送时重建整栏
   assert.match(js, /function renderSidePanel\(\)/);
-  assert.match(js, /renderCircle\(\);\s*renderSidePanel\(\);\s*renderDock\(\);/);
+  assert.match(js, /renderCircle\(\);\s*renderSidePanel\(\);\s*renderLanCard\(\);\s*renderDeviceDetail\(\);\s*renderDock\(\);/);
   assert.match(js, /sigs\.sideDevices !== devSig/);
   assert.match(js, /sigs\.sideRecent !== recentSig/);
   assert.match(js, /data-select-device="\$\{esc\(device\.id\)\}"/);
   assert.match(js, /class="side-device is-selectable"/);
+  assert.match(js, /class="side-device is-clickable"/);
   assert.match(js, /r\.direction === 'received' \? '收到' : '发给'/);
   assert.match(js, /e\.target\.closest\('\[data-action="open-history"\]'\)/);
   assert.match(js, /switchView\('history'\)/);
@@ -1225,9 +1227,199 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
 
   // README 同步
   assert.match(readme, /当前 Release 仅构建这两个平台/);
-  assert.match(readme, /圈内速览/);
+  assert.match(readme, /圈内设备/);
   assert.match(readme, /LOCALAPPDATA/);
-  assert.match(readme, /23 项测试/);
+  assert.match(readme, /24 项测试/);
   assert.match(readme, /仅 Windows \/ Android/);
   assert.match(readme, /三栏/);
+});
+
+test('v1.6.0 局域网信息卡、设备等权无中心排布、左右栏去重与设备详情点击动画', async () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src', 'renderer', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(root, 'src', 'main', 'app.js'), 'utf8');
+  const utilSrc = fs.readFileSync(path.join(root, 'src', 'main', 'util.js'), 'utf8');
+  const activity = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'java', 'com', 'sendking', 'app', 'MainActivity.java'), 'utf8');
+
+  // ---- 局域网信息模块：接口分类、SSID 解析、掩码前缀与演示快照
+  const netInfo = require('../src/main/network-info');
+  assert.equal(netInfo.classifyType('WLAN'), 'wifi');
+  assert.equal(netInfo.classifyType('Wi-Fi 3'), 'wifi');
+  assert.equal(netInfo.classifyType('wlan0'), 'wifi');
+  assert.equal(netInfo.classifyType('以太网'), 'ethernet');
+  assert.equal(netInfo.classifyType('Ethernet 2'), 'ethernet');
+  assert.equal(netInfo.classifyType('eth0'), 'ethernet');
+  assert.equal(netInfo.classifyType('android0', 'wifi'), 'wifi');
+  assert.equal(netInfo.classifyType('usb0', 'ethernet'), 'ethernet');
+  assert.equal(netInfo.classifyType('ppp0'), 'lan');
+  assert.equal(netInfo.classifyType('ppp0', 'ethernet'), 'ethernet');
+  assert.equal(netInfo.prefixFromNetmask('255.255.252.0'), 22);
+  assert.equal(netInfo.prefixFromNetmask('255.255.255.0'), 24);
+  assert.equal(netInfo.prefixFromNetmask('bad'), 24);
+  assert.equal(netInfo.parseNetshSsid('    状态 : 已连接\n    SSID : Send King 5G\n    BSSID : aa:bb:cc'), 'Send King 5G');
+  assert.equal(netInfo.parseNetshSsid('    BSSID : aa:bb:cc\n    SSID : <unknown>'), '');
+  const hadDemo = process.env.SK_NETWORK_DEMO;
+  process.env.SK_NETWORK_DEMO = '1';
+  netInfo.clearNetworkCache();
+  const demo = netInfo.getNetworkSnapshot({ force: true });
+  assert.equal(demo.available, true);
+  assert.equal(demo.type, 'wifi');
+  assert.equal(demo.typeLabel, 'Wi-Fi');
+  assert.equal(demo.ssid, 'Send-King Lab');
+  assert.equal(demo.title, 'Wi-Fi · Send-King Lab');
+  assert.equal(demo.ip, '192.168.3.24');
+  assert.equal(demo.prefix, 24);
+  assert.equal(demo.interfaceName, 'WLAN');
+  assert.equal(netInfo.getNetworkSnapshot().title, 'Wi-Fi · Send-King Lab');
+  if (hadDemo === undefined) delete process.env.SK_NETWORK_DEMO;
+  else process.env.SK_NETWORK_DEMO = hadDemo;
+  netInfo.clearNetworkCache();
+
+  // 主进程状态中包含 network，且首次启动即可读取（不依赖移动端提示文件）
+  assert.match(appSrc, /const \{ getNetworkSnapshot \} = require\('\.\/network-info'\)/);
+  assert.match(appSrc, /network: getNetworkSnapshot\(\),/);
+  assert.match(utilSrc, /transport: transport === 'wifi' \|\| transport === 'ethernet' \? transport : ''/);
+  assert.match(activity, /private String activeTransport\(\)/);
+  assert.match(activity, /private String currentWifiSsid\(\)/);
+  assert.match(activity, /TRANSPORT_WIFI/);
+  assert.match(activity, /\\"transport\\":\\"/);
+  assert.match(activity, /\\"ssid\\":\\"/);
+
+  const netApp = makeApp('v160-network', 'Network Probe');
+  await netApp.start();
+  try {
+    const s = netApp.getState();
+    assert.ok(s.network && typeof s.network === 'object', 'state.network should exist');
+    assert.equal(typeof s.network.available, 'boolean');
+    assert.ok(Array.isArray(s.network.interfaces));
+    if (s.network.available) {
+      assert.ok(['wifi', 'ethernet', 'lan'].includes(s.network.type));
+      assert.ok(s.network.title && s.network.typeLabel);
+      assert.match(s.network.ip, /^\d{1,3}(\.\d{1,3}){3}$/);
+      assert.ok(s.network.interfaceName);
+      assert.ok(s.network.prefix >= 1 && s.network.prefix <= 32);
+    } else {
+      assert.equal(s.network.type, 'none');
+    }
+  } finally {
+    await netApp.stop();
+  }
+
+  // ---- 左下角局域网卡片：位于 stage 内、分页左侧，空圈时为文案让位
+  const stageStart = html.indexOf('class="stage" id="stage"');
+  const lanAt = html.indexOf('id="lan-card"');
+  const pagerAt = html.indexOf('id="pager"');
+  assert.ok(stageStart > 0 && lanAt > stageStart && pagerAt > lanAt, 'lan-card 应位于 stage 内且在分页之前');
+  assert.match(js, /function renderLanCard\(\)/);
+  assert.match(js, /const net = state\.network \|\| \{\};/);
+  assert.match(js, /type === 'wifi' \? ICON\.wifi : ICON\.ethernet/);
+  assert.match(js, /stage\.classList\.toggle\('has-pager', totalPages > 1\)/);
+  assert.match(css, /\.lan-card\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?left:\s*14px;[\s\S]*?bottom:\s*14px;/);
+  assert.match(css, /\.stage\.has-pager \.lan-card\s*\{[^}]*max-width:\s*calc\(100% - 150px\)/);
+  assert.match(css, /\.lan-card\[data-type="ethernet"\] \.lan-ico/);
+  assert.match(css, /\.lan-card\.is-offline \.lan-ico/);
+  assert.match(css, /\.pager\s*\{[\s\S]*?right:\s*14px;[\s\S]*?bottom:\s*14px;/);
+  assert.doesNotMatch(css, /\.pager\s*\{[\s\S]*?left:\s*50%;[\s\S]*?transform:\s*translateX\(-50%\);/);
+  assert.match(css, /\.stage-empty\s*\{[\s\S]*?bottom:\s*72px;/);
+
+  // ---- 圈内设备不再有中心：含本机在内等权分布在同一内环
+  assert.match(js, /function allCircleDevices\(\)/);
+  assert.match(js, /return \[\{ device: state\.self, isSelf: true \}, \.\.\.state\.peers\.map\(\(p\) => \(\{ device: p, isSelf: false \}\)\)\];/);
+  assert.match(js, /for \(const item of pageDevices\) wanted\.set\(item\.device\.id, item\);/);
+  assert.match(js, /const x = total > 1 \? Math\.cos\(start \+ \(i \* 2 \* Math\.PI\) \/ total\) \* orbitR : 0;/);
+  assert.match(js, /const y = total > 1 \? Math\.sin\(start \+ \(i \* 2 \* Math\.PI\) \/ total\) \* orbitR : 0;/);
+  assert.doesNotMatch(js, /selfRefs\.slot\.style\.transform = 'translate\(0px, 0px\)';/, '本机不应再固定居中');
+  assert.doesNotMatch(js, /const selfDia =/);
+  const relSrc = js.match(/const BUBBLE_REL = (\{[\s\S]*?\});/);
+  const rel = Function(`return (${relSrc[1]})`)();
+  for (let n = 1; n <= 7; n++) {
+    const { orbit, dia } = rel[n];
+    assert.ok(orbit + dia / 2 <= 0.8, `n=${n} 超出安全边界`);
+    if (n >= 2) assert.ok(2 * orbit * Math.sin(Math.PI / n) > dia + 0.02, `n=${n} 相邻重叠`);
+  }
+  assert.equal((js.match(/pagePeers/g) || []).length, 0, '分页与布局统一按全部圈内设备处理，不再单独区分 peers');
+  assert.match(css, /\.bubble-slot\.is-interactive \.bubble:hover/);
+  assert.match(css, /\.bubble-slot\.is-interactive \.bubble:active/);
+
+  // ---- 左右栏去重：左侧发送流程，右侧圈内设备目录 + 最近传输
+  const prepFn = js.slice(js.indexOf('function prepareTargetsPanelHTML'), js.indexOf('function syncPrepare'));
+  assert.ok(prepFn.length > 0);
+  assert.doesNotMatch(prepFn, /device-chips|select-chip|data-select-device/, '左栏不再重复设备选择列表');
+  assert.match(prepFn, /return `<p class="mode-hint">\$\{esc\(hint\)\}<\/p>`;/);
+  assert.match(prepFn, /圈内设备/);
+
+  const sideFn = js.slice(js.indexOf('function renderSidePanel'), js.indexOf('// --------------------------------------------------- 设备详情浮层'));
+  assert.ok(sideFn.length > 0);
+  assert.doesNotMatch(sideFn, /tokenText|发送权空闲|side-devices-count/, '右栏不再重复发送权状态与设备计数');
+  assert.match(sideFn, /同频 \$\{devices\.length\} 台/);
+  assert.match(sideFn, /点按设备勾选目标/);
+  assert.match(sideFn, /点按查看详情/);
+  assert.match(sideFn, /const meta = isSelf \? kindLabel\(device\.kind\) : \[kindLabel\(device\.kind\), ip\]\.filter\(Boolean\)\.join\(' · '\);/);
+  assert.match(sideFn, /class="side-device is-clickable"[^>]*data-device-info=/);
+  assert.match(sideFn, /class="side-device is-selectable"/);
+  assert.match(sideFn, /side-chevron/);
+  assert.ok(sideFn.indexOf('最近传输') === -1, '最近传输标题在静态 HTML 中，渲染函数只更新数据');
+  assert.ok(!html.includes('id="side-devices-count"'));
+  assert.match(html, /<h2 class="side-title">圈内设备<\/h2>/);
+  assert.match(html, /id="side-overview">同频 1 台 · 点按查看详情/);
+  assert.ok(!html.includes('<h3>设备</h3>'));
+
+  // 圈顶部状态胶囊只显示发送权 / 进度，不再拼接「同频 N 台」
+  assert.match(js, /const statusText = !t\.holderId && peers\.length === 0 \? '等待同频设备' : tokenText;/);
+  assert.doesNotMatch(js, /同频 \$\{peers\.length \+ 1\} 台 · \$\{tokenText\}/);
+
+  // 左侧发送栏：去掉空闲「发送权空闲」胶囊与占用态实时状态胶囊，避免和顶部重复
+  assert.ok(!js.includes('occupied-activity'));
+  assert.ok(!js.includes('updateOccupiedLive'));
+  const idleFn = js.slice(js.indexOf('// 4) idle'), js.indexOf('function sendingPanelHTML'));
+  assert.doesNotMatch(idleFn, /pill--green|发送权空闲/);
+  const occupiedFn = js.slice(js.indexOf('// 3) someone else holds the token'), js.indexOf('// 4) idle'));
+  assert.match(occupiedFn, /<span class="dock-title">发送权使用中<\/span>/);
+  assert.doesNotMatch(occupiedFn, /pill pill--accent|occupied-activity/);
+
+  // ---- 设备详情浮层：气泡与设备行均可点按，带点按回弹 / 涟漪动画
+  assert.match(html, /<div class="device-popover" id="device-popover" role="dialog" aria-modal="false" aria-labelledby="device-popover-title" hidden><\/div>/);
+  assert.match(js, /function openDeviceInfo\(id, anchorEl, trigger\)/);
+  assert.match(js, /function closeDeviceInfo\(restoreFocus = true\)/);
+  assert.match(js, /function positionDevicePopover\(\)/);
+  assert.match(js, /function renderDeviceDetail\(forceOpen = false\)/);
+  assert.match(js, /function pulseBubbleTap\(slot\)/);
+  assert.match(js, /data-action="close-device-info"/);
+  assert.match(js, /device-pop-grid/);
+  assert.match(js, /device-pop-kicker/);
+  assert.match(js, /每次接收前确认/);
+  assert.match(js, /已信任 · 自动接收/);
+  assert.match(js, /设备类型/);
+  assert.match(js, /IP 地址/);
+  assert.match(js, /port \? esc\(String\(port\)\) : '—'/);
+  assert.match(js, /pop\.classList\.toggle\('is-sheet', sheet\)/);
+  assert.match(js, /if \(deviceDetail && e\.key === 'Escape'\)/);
+  assert.match(js, /el\.dataset\.deviceInfo/);
+  assert.match(js, /const sameTrigger = deviceDetail && deviceDetail\.id === id && deviceDetail\.trigger === infoBtn;/);
+  assert.match(js, /deviceDetail\) closeDeviceInfo\(false\);/);
+  assert.match(js, /window\.addEventListener\('scroll', \(\) => \{\s*if \(deviceDetail\) positionDevicePopover\(\);\s*\}, true\)/);
+  assert.match(js, /refs\.slot\.dataset\.deviceInfo = id;/);
+  assert.match(js, /refs\.slot\.setAttribute\('aria-haspopup', 'dialog'\)/);
+  assert.match(js, /refs\.slot\.tabIndex = 0;/);
+  assert.match(js, /点按查看详情/);
+  assert.match(js, /点按选为接收设备|点按\$\{selectedIds\.includes\(id\) \? '取消选择' : '选为接收设备'\}/);
+
+  assert.match(css, /\.device-popover\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?z-index:\s*50;/);
+  assert.match(css, /\.device-popover\[hidden\]\s*\{\s*display:\s*none !important;/);
+  assert.match(css, /@keyframes device-pop-in/);
+  assert.match(css, /@keyframes device-sheet-in/);
+  assert.match(css, /\.device-popover\.is-sheet\s*\{[\s\S]*?bottom:\s*calc\(10px \+ env\(safe-area-inset-bottom\)\);/);
+  assert.match(css, /\.device-pop-close:focus-visible/);
+  assert.match(css, /\.bubble-slot\.is-tapped \.bubble\s*\{\s*animation:\s*bubble-tap/);
+  assert.match(css, /\.bubble-slot\.is-tapped::after\s*\{[\s\S]*?animation:\s*tap-ripple/);
+  assert.match(css, /@keyframes bubble-tap\s*\{[\s\S]*?scale\(0\.91\)[\s\S]*?scale\(1\.055\)/);
+  assert.match(css, /@keyframes tap-ripple/);
+  assert.match(css, /\.bubble-slot\.is-interactive:focus-visible \.bubble/);
+  assert.match(css, /\.side-device-meta\s*\{[\s\S]*?text-overflow:\s*ellipsis;/);
+  assert.match(css, /button\.side-device\.is-clickable:focus-visible/);
+  assert.ok(fs.existsSync(path.join(root, 'docs', 'screenshots', '03-device-detail-light.png')));
+  assert.ok(fs.statSync(path.join(root, 'docs', 'screenshots', '03-device-detail-light.png')).size > 15000);
+  assert.ok(fs.readFileSync(path.join(root, 'scripts', 'capture.js'), 'utf8').includes("process.env.SK_NETWORK_DEMO = '1'"));
 });

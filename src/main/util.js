@@ -125,11 +125,14 @@ function androidNetworkHints() {
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(address) || isVirtualAddress(address)) continue;
     const netmask = /^\d{1,3}(\.\d{1,3}){3}$/.test(String(it.netmask || '')) ? String(it.netmask) : '255.255.255.0';
     const name = String(it.name || 'android0');
+    const transport = String(it.transport || '').toLowerCase();
     out.push({
       name,
       address,
       netmask,
       broadcast: it.broadcast ? String(it.broadcast) : '',
+      ssid: it.ssid ? String(it.ssid) : '',
+      transport: transport === 'wifi' || transport === 'ethernet' ? transport : '',
       virtual: VIRTUAL_IFACE_RE.test(name),
     });
   }
@@ -157,6 +160,8 @@ function lanInterfaces() {
           name,
           address: info.address,
           netmask: info.netmask || '255.255.255.0',
+          transport: '',
+          ssid: '',
           virtual: VIRTUAL_IFACE_RE.test(name),
         };
         (item.virtual ? virtual : physical).push(item);
@@ -166,7 +171,15 @@ function lanInterfaces() {
     /* ignore */
   }
   for (const item of hints) {
-    (item.virtual ? virtual : physical).push(item);
+    (item.virtual ? virtual : physical).push({
+      name: item.name,
+      address: item.address,
+      netmask: item.netmask,
+      broadcast: item.broadcast || '',
+      transport: item.transport || '',
+      ssid: item.ssid || '',
+      virtual: item.virtual,
+    });
   }
   return physical.length ? physical : virtual;
 }

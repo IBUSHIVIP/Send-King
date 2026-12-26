@@ -4,7 +4,11 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -62,6 +66,8 @@ public class MainActivity extends BridgeActivity {
     private void writeAndroidNetworkInfo() {
         try {
             List<String> items = new ArrayList<>();
+            String transport = activeTransport();
+            String ssid = currentWifiSsid();
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
             while (ifaces != null && ifaces.hasMoreElements()) {
                 NetworkInterface ni = ifaces.nextElement();
@@ -82,7 +88,8 @@ public class MainActivity extends BridgeActivity {
                         String broadcast = bc != null ? bc.getHostAddress() : broadcastFor(ip, netmask);
                         items.add(
                             "{\"name\":\"" + jsonEscape(name) + "\",\"address\":\"" + jsonEscape(ip) +
-                            "\",\"netmask\":\"" + netmask + "\",\"broadcast\":\"" + jsonEscape(broadcast) + "\"}"
+                            "\",\"netmask\":\"" + netmask + "\",\"broadcast\":\"" + jsonEscape(broadcast) +
+                            "\",\"ssid\":\"" + jsonEscape(ssid) + "\",\"transport\":\"" + jsonEscape(transport) + "\"}"
                         );
                     }
                 } catch (Exception ignored) {
@@ -107,6 +114,48 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             // 失败时 Node 端仍会回退到 os.networkInterfaces()
         }
+    }
+
+    /** 当前活动网络的传输类型（wifi / ethernet），用于 Send-圈左下角的局域网信息。 */
+    private String activeTransport() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                Network network = cm.getActiveNetwork();
+                NetworkCapabilities caps = network != null ? cm.getNetworkCapabilities(network) : null;
+                if (caps != null) {
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "ethernet";
+                }
+            }
+        } catch (Exception ignored) {
+            // 读取失败时 Node 端会按网卡名推断
+        }
+        return "";
+    }
+
+    /**
+     * 尽力读取当前 Wi-Fi 名称。Android 10+ 未授予定位权限时系统会返回 <unknown ssid> 或抛异常，
+     * 此时返回空字符串，界面只显示「Wi-Fi」，不额外申请敏感权限。
+     */
+    private String currentWifiSsid() {
+        try {
+            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wifi != null) {
+                WifiInfo info = wifi.getConnectionInfo();
+                String s = info != null ? info.getSSID() : null;
+                if (s != null) {
+                    s = s.trim();
+                    if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+                        s = s.substring(1, s.length() - 1);
+                    }
+                    if (!s.isEmpty() && !s.startsWith("<") && !s.equals("0x")) return s;
+                }
+            }
+        } catch (Exception ignored) {
+            // 没有定位权限或读取失败时忽略
+        }
+        return "";
     }
 
     /**

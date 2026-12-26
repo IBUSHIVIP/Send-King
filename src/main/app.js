@@ -10,6 +10,7 @@ const { createRequestHandler } = require('./http');
 
 const VERSION = require('./version');
 const { UpdateManager } = require('./updater');
+const { getNetworkSnapshot } = require('./network-info');
 
 /**
  * One Send King device: HTTP server + discovery + token + transfer.
@@ -248,6 +249,7 @@ class SendKingApp {
       now: Date.now(),
       startedAt: this._startedAt,
       version: VERSION,
+      network: getNetworkSnapshot(),
       self: {
         id: s.deviceId,
         name: s.deviceName,
@@ -311,6 +313,7 @@ class SendKingApp {
       deviceName: s.deviceName,
       stealth: !!s.stealth,
       httpPort: this.port,
+      network: getNetworkSnapshot(),
       discovery: this.discovery ? this.discovery.getStats() : null,
       peers: this.discovery ? this.discovery.getPeers().length : 0,
       interfaces: ifaces.map((i) => ({ name: i.name, address: i.address, netmask: i.netmask, virtual: !!i.virtual })),

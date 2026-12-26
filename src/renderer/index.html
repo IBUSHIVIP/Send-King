@@ -54,6 +54,7 @@
             <div class="stage-status" id="stage-status"></div>
             <div class="orbit" id="orbit" role="list" aria-label="圈内设备"></div>
             <div class="stage-empty" id="stage-empty" hidden></div>
+            <div class="lan-card" id="lan-card" role="group" aria-label="当前局域网"></div>
             <div class="pager" id="pager" hidden></div>
             <div class="drop-hint" id="drop-hint" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
@@ -75,17 +76,16 @@
             </div>
           </aside>
 
-          <aside class="side-panel side-panel--right" id="info-panel" aria-label="圈内速览">
+          <aside class="side-panel side-panel--right" id="info-panel" aria-label="圈内设备">
             <div class="side-head">
               <div class="side-head-row">
                 <span class="side-head-ico side-head-ico--wifi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.2a15.5 15.5 0 0 1 20 0"/><path d="M5.2 12.6a10.8 10.8 0 0 1 13.6 0"/><path d="M8.6 16a5.8 5.8 0 0 1 6.8 0"/><circle cx="12" cy="19.3" r="1" fill="currentColor" stroke="none"/></svg></span>
-                <h2 class="side-title">圈内速览</h2>
+                <h2 class="side-title">圈内设备</h2>
               </div>
-              <p class="side-sub" id="side-overview">同频 1 台 · 发送权空闲</p>
+              <p class="side-sub" id="side-overview">同频 1 台 · 点按查看详情</p>
             </div>
             <div class="side-body" id="side-body">
               <section class="side-section">
-                <div class="side-section-head"><h3>设备</h3><span class="side-meta" id="side-devices-count"></span></div>
                 <ul class="side-list" id="side-devices"></ul>
               </section>
               <section class="side-section">
@@ -196,6 +196,9 @@
       </div>
     </div>
   </div>
+
+  <!-- 设备详情浮层：点击圈内气泡或右侧设备行打开 -->
+  <div class="device-popover" id="device-popover" role="dialog" aria-modal="false" aria-labelledby="device-popover-title" hidden></div>
 
   <div class="toast glass" id="toast" role="status" aria-live="polite"></div>
 
