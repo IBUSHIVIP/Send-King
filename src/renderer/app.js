@@ -129,7 +129,7 @@
     {
       kicker: '02 · 发送',
       title: '一传多，或只发给指定设备',
-      text: '点「发送文件」后，在「一传多」和「指定设备」两个标签间左右切换：一个都不落下，或只发给选中的几台。',
+      text: '点「发送文件」选好文件就会立即发给圈内设备；也可以切到「指定设备」，左右切换后只发给选中的几台。',
       art: `<svg class="ob-svg" viewBox="0 0 420 204" role="presentation">
         <rect class="ob-card-soft" x="70" y="12" width="280" height="36" rx="12"/>
         <rect class="ob-card" x="74" y="16" width="135" height="28" rx="9"/>
@@ -325,9 +325,25 @@
     }
     if (okCount) showToast(`已添加 ${okCount} 个文件`, 'success');
     else if (lastErr) showToast(lastErr, 'error');
+    return okCount;
   }
 
-  function pickFilesMobile(withDir) {
+  async function autoPublishDraft() {
+    const res = await api('POST', '/api/send/publish');
+    if (res.ok) {
+      showToast('已开始发送，等待对方确认', 'success');
+      return true;
+    }
+    const msg = (res.data && res.data.error) || '';
+    if (res.status === 400 && msg.includes('没有其他设备')) {
+      showToast('文件已就绪，等设备入圈后点「发布分享」', 'info');
+      return false;
+    }
+    await toastError(res, '发送失败，请稍后再试');
+    return false;
+  }
+
+  function pickFilesMobile(withDir, opts = {}) {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
@@ -336,10 +352,16 @@
       input.setAttribute('webkitdirectory', '');
       input.setAttribute('directory', '');
     }
-    input.addEventListener('change', () => {
+    input.addEventListener('change', async () => {
       const files = [...(input.files || [])];
       input.remove();
-      uploadDraftFiles(files, withDir);
+      const okCount = await uploadDraftFiles(files, withDir);
+      if (opts.autoPublish && okCount > 0) await autoPublishDraft();
+      else if (opts.releaseIfEmpty) api('POST', '/api/token/action', { action: 'leave' });
+    });
+    input.addEventListener('cancel', () => {
+      input.remove();
+      if (opts.releaseIfEmpty) api('POST', '/api/token/action', { action: 'leave' });
     });
     document.body.appendChild(input);
     input.click();
@@ -1344,9 +1366,18 @@
           <div class="dock-head-main">
             <span class="dock-title">把文件分享给圈里的人</span>
           </div>
-          <button class="btn btn--prominent" type="button" data-action="acquire">${ICON.send}<span>发送文件</span></button>
+          <button class="btn btn--prominent" type="button" data-action="quick-send">${ICON.send}<span>发送文件</span></button>
         </div>
-        <p class="dock-note">${state.peers.length ? '点「发送文件」或把文件拖进窗口。发布后，是否接收由对方决定。' : '同一片网络里，等另一台设备打开 Send King，它就会出现在圈里。'}</p>
+        <p class="dock-note">${
+          state.peers.length
+            ? '选好文件后立即发给圈内设备，也可以把文件直接拖进窗口。对方确认后开始传输。'
+            : '同一片网络里，等另一台设备打开 Send King，它就会出现在圈里。'
+        }</p>
+        ${
+          state.peers.length
+            ? `<div class="dock-quick-alt"><button class="btn btn--tinted btn--sm" type="button" data-action="prepare-send">${ICON.spark}<span>指定设备发送</span></button></div>`
+            : ''
+        }
       </div>`,
       'idle'
     );
@@ -1512,6 +1543,16 @@
       const msgEl = $('#confirm-message');
       msgEl.textContent = opts.message || '';
       msgEl.hidden = !opts.message;
+      const checkWrap = $('#confirm-check-wrap');
+      const checkEl = $('#confirm-check');
+      if (opts.checkbox) {
+        checkWrap.hidden = false;
+        $('#confirm-check-label').textContent = opts.checkbox.label || '';
+        checkEl.checked = opts.checkbox.checked !== false;
+      } else {
+        checkWrap.hidden = true;
+        checkEl.checked = false;
+      }
       $('#confirm-cancel').textContent = opts.cancelLabel || '取消';
       const ok = $('#confirm-ok');
       ok.textContent = opts.confirmLabel || '确定';
@@ -1520,7 +1561,7 @@
       scrim.hidden = false;
       sheet.scrollTop = 0;
       const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      confirmState = { resolve, returnFocus, closing: false, opts };
+      confirmState = { resolve, returnFocus, closing: false, opts, checkEl: opts.checkbox ? checkEl : null };
       const target = danger ? $('#confirm-cancel') : ok;
       requestAnimationFrame(() => {
         if (confirmState && !confirmState.closing) target.focus({ preventScroll: true });
@@ -1533,6 +1574,7 @@
     if (!st || st.closing) return;
     st.closing = true;
     const scrim = $('#confirm-scrim');
+    const resolved = st.opts.checkbox ? { ok: !!result, checked: !!(st.checkEl && st.checkEl.checked) } : result;
     const finish = () => {
       if (confirmState !== st) return;
       scrim.hidden = true;
@@ -1545,7 +1587,7 @@
           /* ignore */
         }
       }
-      st.resolve(result);
+      st.resolve(resolved);
       if (result && typeof st.opts.onResolved === 'function') st.opts.onResolved();
     };
     if (instant || REDUCED_MOTION) {
@@ -2108,6 +2150,13 @@
           </div>
           <button class="switch" type="button" role="switch" aria-checked="${!!s.autoAcceptTrusted}" aria-labelledby="lbl-auto" data-action="toggle-setting" data-setting="autoAcceptTrusted"></button>
         </div>
+        <div class="list-row">
+          <div class="set-row-main">
+            <span class="set-row-title" id="lbl-confirm-abandon">放弃发送前确认</span>
+            <span class="set-row-desc">关闭后点击「放弃发送权」会立即释放，不再弹出确认弹窗</span>
+          </div>
+          <button class="switch" type="button" role="switch" aria-checked="${s.confirmAbandon !== false}" aria-labelledby="lbl-confirm-abandon" data-action="toggle-setting" data-setting="confirmAbandon"></button>
+        </div>
       </div>
       ${trustedRows}
 
@@ -2231,6 +2280,40 @@
     showToast(msg, 'error');
   }
 
+  async function quickSend() {
+    if (!state) return;
+    if (!state.peers.length) {
+      showToast('圈内还没有其他设备，等设备入圈后再发送', 'info');
+      return;
+    }
+    if (IS_MOBILE) {
+      const res = await api('POST', '/api/token/action', { action: 'acquire' });
+      if (!res.ok) {
+        await toastError(res, '无法连接发送协调者，请稍后再试');
+        return;
+      }
+      const r = res.data.result || {};
+      if (r.granted) pickFilesMobile(false, { autoPublish: true, releaseIfEmpty: true });
+      else if (r.position > 0) showToast(`已排队第 ${r.position} 位，轮到你后会自动打开发送面板`, 'info');
+      return;
+    }
+    if (!window.sendking) {
+      showToast('请在 Send King 桌面窗口中选择文件', 'info');
+      return;
+    }
+    const paths = await window.sendking.pickFiles();
+    if (!paths || !paths.length) return;
+    const res = await api('POST', '/api/token/action', { action: 'acquire', paths, autoPublish: true });
+    if (!res.ok) {
+      await toastError(res, '无法开始发送，请稍后再试');
+      return;
+    }
+    const r = res.data.result || {};
+    if (r.published) showToast('已开始发送，等待对方确认', 'success');
+    else if (r.granted) showToast('文件已就绪，点「发布分享」即可发送', 'info');
+    else if (r.position > 0) showToast(`已排队第 ${r.position} 位，轮到你后会直接发送`, 'info');
+  }
+
   async function act(name, el) {
     switch (name) {
       case 'acquire': {
@@ -2238,20 +2321,49 @@
         if (!res.ok) await toastError(res, '无法连接发送协调者，请稍后再试');
         break;
       }
+      case 'quick-send': {
+        await quickSend();
+        break;
+      }
+      case 'prepare-send': {
+        if (!state.peers.length) {
+          showToast('圈内还没有其他设备，等设备入圈后再发送', 'info');
+          break;
+        }
+        const res = await api('POST', '/api/token/action', { action: 'acquire' });
+        if (!res.ok) {
+          await toastError(res, '无法连接发送协调者，请稍后再试');
+          break;
+        }
+        const r = res.data.result || {};
+        if (r.granted) await api('POST', '/api/draft/targets', { targets: [] });
+        break;
+      }
       case 'leave': {
         const d = state.draft || {};
         const hasDraft = (d.files && d.files.length > 0) || Array.isArray(d.targets);
-        const ok = await confirmAction({
-          title: '放弃发送？',
-          message: hasDraft
-            ? '已选的草稿和接收设备选择会被清除，发送权将释放给下一位。'
-            : '发送权将被释放，其他设备可以立即开始发送。',
-          confirmLabel: '放弃发送',
-          cancelLabel: '继续准备',
-          tone: 'danger',
-        });
+        let ok = true;
+        const ask = state.settings.confirmAbandon !== false;
+        if (ask) {
+          const res = await confirmAction({
+            title: '放弃发送？',
+            message: hasDraft
+              ? '已选的草稿和接收设备选择会被清除，发送权将释放给下一位。'
+              : '发送权将被释放，其他设备可以立即开始发送。',
+            confirmLabel: '放弃发送',
+            cancelLabel: '继续准备',
+            tone: 'danger',
+            checkbox: { label: '每次放弃发送前都询问', checked: true },
+          });
+          ok = !!(res && res.ok);
+          if (ok && !res.checked) {
+            state.settings.confirmAbandon = false;
+            api('POST', '/api/settings', { confirmAbandon: false });
+          }
+        }
         if (!ok) break;
         await api('POST', '/api/token/action', { action: 'leave' });
+        if (!ask) showToast('已放弃发送，发送权已释放', 'success');
         break;
       }
       case 'cancel-queue': {
@@ -2826,8 +2938,15 @@
       showToast('拖拽发送请在 Send King 桌面窗口中使用', 'info');
       return;
     }
-    const res = await api('POST', '/api/token/action', { action: 'acquire', paths });
-    if (!res.ok) await toastError(res, '无法开始发送，请稍后再试');
+    const res = await api('POST', '/api/token/action', { action: 'acquire', paths, autoPublish: true });
+    if (!res.ok) {
+      await toastError(res, '无法开始发送，请稍后再试');
+      return;
+    }
+    const r = res.data.result || {};
+    if (r.published) showToast('已开始发送，等待对方确认', 'success');
+    else if (r.granted) showToast('文件已就绪，点「发布分享」即可发送', 'info');
+    else if (r.position > 0) showToast(`已排队第 ${r.position} 位，轮到你后会直接发送`, 'info');
   }
 
   function bindEvents() {

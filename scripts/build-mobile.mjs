@@ -27,7 +27,7 @@ for (const f of ['index.html', 'styles.css', 'app.js', 'brand.png']) {
 }
 
 // 3) Node 核心协议（与桌面端同一套代码）
-const core = ['util.js', 'config.js', 'discovery.js', 'token.js', 'transfer.js', 'http.js', 'app.js', 'updater.js', 'version.js'];
+const core = ['util.js', 'config.js', 'discovery.js', 'token.js', 'transfer.js', 'http.js', 'network-info.js', 'app.js', 'updater.js', 'version.js'];
 for (const f of core) {
   fs.copyFileSync(path.join(root, 'src', 'main', f), path.join(nodeDir, f));
 }
@@ -35,10 +35,22 @@ for (const f of core) {
 // 4) 移动端 Node 入口
 fs.copyFileSync(path.join(root, 'src', 'mobile', 'node', 'index.js'), path.join(nodeDir, 'index.js'));
 
-// 5) @capawesome/capacitor-nodejs 要求的 package.json（main 指向入口脚本）
+// 4b) @capawesome/capacitor-nodejs 要求的 package.json（main 指向入口脚本）
 fs.writeFileSync(
   path.join(nodeDir, 'package.json'),
   JSON.stringify({ name: 'send-king-mobile-node', version: pkg.version, private: true, main: 'index.js' }, null, 2) + '\n'
 );
+
+// 防回归：内嵌 Node 运行时没有 npm 安装步骤，所有相对 require 必须在拷贝后的 nodejs 目录里存在
+for (const f of [...core, 'index.js']) {
+  const src = fs.readFileSync(path.join(nodeDir, f), 'utf8');
+  for (const m of src.matchAll(/require\(['"]\.\/([^'"]+)['"]\)/g)) {
+    const req = m[1];
+    const candidates = [req, `${req}.js`, path.join(req, 'index.js')].map((p) => path.join(nodeDir, p));
+    if (!candidates.some((p) => fs.existsSync(p) && fs.statSync(p).isFile())) {
+      throw new Error(`[build-mobile] ${f} requires ./${req}, but it is missing from mobile/www/nodejs`);
+    }
+  }
+}
 
 console.log(`[build-mobile] prepared ${path.relative(root, out)} (v${pkg.version})`);

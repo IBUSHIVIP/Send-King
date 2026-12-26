@@ -39,6 +39,8 @@ class TransferManager extends EventEmitter {
 
     this.draft = { files: [], targets: 'all' };
     this.intentPaths = [];
+    this.intentAutoPublish = false;
+    this._autoPublish = false;
 
     this.sending = null; // internal active share
     this._share = null; // files + abs paths of the active share
@@ -118,6 +120,8 @@ class TransferManager extends EventEmitter {
   clearDraft() {
     this.draft = { files: [], targets: 'all' };
     this.intentPaths = [];
+    this.intentAutoPublish = false;
+    this._autoPublish = false;
     this.ctx.push();
   }
 
@@ -128,12 +132,16 @@ class TransferManager extends EventEmitter {
   }
 
   /** User dropped / picked files: take the token first, keep files as intent while queued. */
-  async queueIntent(paths) {
+  async queueIntent(paths, opts = {}) {
     const token = this.ctx.token;
     const wants = (paths || []).filter(Boolean);
+    const auto = !!opts.autoPublish;
     if (token.isHolder && token.view.phase === 'preparing') {
       this.addPaths(wants);
-      return { granted: true, immediate: true };
+      if (!auto) return { granted: true, immediate: true };
+      this._autoPublish = true;
+      const pub = await this._tryAutoPublish();
+      return { granted: true, immediate: true, ...pub };
     }
     const res = await token.acquire();
     if (res && res.error) {
@@ -142,26 +150,66 @@ class TransferManager extends EventEmitter {
     }
     if (res && res.granted) {
       if (wants.length) this.addPaths(wants);
-    } else if (wants.length) {
+      if (!auto || !wants.length) return res;
+      this._autoPublish = true;
+      const pub = await this._tryAutoPublish();
+      return { ...res, ...pub };
+    }
+    if (wants.length) {
       this.intentPaths = [...this.intentPaths, ...wants];
+      if (auto) this.intentAutoPublish = true;
       this.ctx.push();
     }
     return res;
   }
 
+  /** 选好文件后一步发送：有接收目标就立即发布，否则保留草稿等待手动发布。 */
+  async _tryAutoPublish() {
+    if (!this._autoPublish) return { published: false };
+    this._autoPublish = false;
+    const { token, self, peers, push } = this.ctx;
+    if (!(token.isHolder && token.view.phase === 'preparing')) return { published: false };
+    if (!this.draft.files.length) return { published: false };
+    const peerMap = peers();
+    const myId = self().id;
+    const targetIds =
+      this.draft.targets === 'all'
+        ? [...peerMap.keys()].filter((id) => id !== myId)
+        : this.draft.targets.filter((id) => id !== myId && peerMap.has(id));
+    if (!targetIds.length) return { published: false };
+    try {
+      const r = await this.publish();
+      return { published: true, ...r };
+    } catch (err) {
+      push();
+      return { published: false, publishError: (err && err.message) || '发送失败' };
+    }
+  }
+
   onTokenGranted() {
-    if (this.intentPaths.length) {
+    const hadIntent = this.intentPaths.length > 0;
+    const auto = this.intentAutoPublish;
+    this.intentAutoPublish = false;
+    if (hadIntent) {
       this.addPaths(this.intentPaths);
       this.intentPaths = [];
     }
     this.ctx.push();
+    if (hadIntent && auto) {
+      this._autoPublish = true;
+      this._tryAutoPublish().catch(() => {});
+    }
   }
 
   onTokenLost() {
     if (this.sending) return; // finalize path handles its own state
-    if (this.draft.files.length || this.intentPaths.length) {
+    const hadDraft = this.draft.files.length > 0 || this.intentPaths.length > 0;
+    if (hadDraft) {
       this.clearDraft();
       this.ctx.notify('info', '发送权已释放，未发布的文件已清空');
+    } else {
+      this.intentAutoPublish = false;
+      this._autoPublish = false;
     }
   }
 
@@ -228,6 +276,8 @@ class TransferManager extends EventEmitter {
     };
     this.draft = { files: [], targets: 'all' };
     this.intentPaths = [];
+    this.intentAutoPublish = false;
+    this._autoPublish = false;
 
     await token.setPhase('published');
 

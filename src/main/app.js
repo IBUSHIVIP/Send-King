@@ -278,6 +278,7 @@ class SendKingApp {
         saveDir: s.saveDir,
         stealth: !!s.stealth,
         autoAcceptTrusted: !!s.autoAcceptTrusted,
+        confirmAbandon: s.confirmAbandon !== false,
         theme: s.theme || 'system',
         onboardingSeen: !!s.onboardingSeen,
         trusted: s.trusted.map((t) => ({ id: t.id, name: t.name })),

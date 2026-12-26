@@ -67,6 +67,7 @@ class Store {
       saveDir: opts.saveDir || process.env.SK_SAVE_DIR || defaultSaveDir(opts.desktopDir),
       stealth: false,
       autoAcceptTrusted: false,
+      confirmAbandon: true,
       theme: 'system',
       onboardingSeen: false,
       trusted: [],
@@ -126,6 +127,7 @@ class Store {
     }
     if (typeof patch.stealth === 'boolean') s.stealth = patch.stealth;
     if (typeof patch.autoAcceptTrusted === 'boolean') s.autoAcceptTrusted = patch.autoAcceptTrusted;
+    if (typeof patch.confirmAbandon === 'boolean') s.confirmAbandon = patch.confirmAbandon;
     if (typeof patch.theme === 'string' && THEMES.includes(patch.theme)) s.theme = patch.theme;
     if (typeof patch.onboardingSeen === 'boolean') s.onboardingSeen = patch.onboardingSeen;
     this._save();

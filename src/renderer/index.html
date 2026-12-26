@@ -50,32 +50,6 @@
       <!-- ============================== Send-圈 ============================== -->
       <section class="view" data-view="circle" id="view-circle">
         <div class="circle-layout">
-          <div class="stage" id="stage">
-            <div class="stage-status" id="stage-status"></div>
-            <div class="orbit" id="orbit" role="list" aria-label="圈内设备"></div>
-            <div class="stage-empty" id="stage-empty" hidden></div>
-            <div class="lan-card" id="lan-card" role="group" aria-label="当前局域网"></div>
-            <div class="pager" id="pager" hidden></div>
-            <div class="drop-hint" id="drop-hint" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-              <span>松手即可发送</span>
-            </div>
-          </div>
-
-          <aside class="side-panel side-panel--left" id="send-panel" aria-label="发送文件">
-            <div class="side-head">
-              <div class="side-head-row">
-                <span class="side-head-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></span>
-                <h2 class="side-title">发送</h2>
-              </div>
-              <p class="side-sub">选择文件，分享给圈内设备</p>
-            </div>
-            <div class="side-body side-body--send">
-              <div class="dock" id="dock"></div>
-              <div class="dock dock--secondary" id="receiving-dock" hidden></div>
-            </div>
-          </aside>
-
           <aside class="side-panel side-panel--right" id="info-panel" aria-label="圈内设备">
             <div class="side-head">
               <div class="side-head-row">
@@ -94,6 +68,32 @@
               </section>
             </div>
           </aside>
+
+          <aside class="side-panel side-panel--left" id="send-panel" aria-label="发送文件">
+            <div class="side-head">
+              <div class="side-head-row">
+                <span class="side-head-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></span>
+                <h2 class="side-title">发送</h2>
+              </div>
+              <p class="side-sub">选择文件，分享给圈内设备</p>
+            </div>
+            <div class="side-body side-body--send">
+              <div class="dock" id="dock"></div>
+              <div class="dock dock--secondary" id="receiving-dock" hidden></div>
+            </div>
+          </aside>
+
+          <div class="stage" id="stage">
+            <div class="stage-status" id="stage-status"></div>
+            <div class="orbit" id="orbit" role="list" aria-label="圈内设备"></div>
+            <div class="stage-empty" id="stage-empty" hidden></div>
+            <div class="lan-card" id="lan-card" role="group" aria-label="当前局域网"></div>
+            <div class="pager" id="pager" hidden></div>
+            <div class="drop-hint" id="drop-hint" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+              <span>松手即可发送</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -139,6 +139,11 @@
           <p class="confirm-message" id="confirm-message"></p>
         </div>
       </div>
+      <label class="confirm-check" id="confirm-check-wrap" hidden>
+        <input type="checkbox" id="confirm-check">
+        <span class="check-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        <span class="confirm-check-label" id="confirm-check-label"></span>
+      </label>
       <div class="confirm-actions">
         <button class="btn btn--tinted" id="confirm-cancel" type="button">取消</button>
         <button class="btn btn--prominent" id="confirm-ok" type="button">确定</button>
@@ -197,7 +202,7 @@
     </div>
   </div>
 
-  <!-- 设备详情浮层：点击圈内气泡或右侧设备行打开 -->
+  <!-- 设备详情浮层：点击圈内气泡或圈内设备行打开 -->
   <div class="device-popover" id="device-popover" role="dialog" aria-modal="false" aria-labelledby="device-popover-title" hidden></div>
 
   <div class="toast glass" id="toast" role="status" aria-live="polite"></div>

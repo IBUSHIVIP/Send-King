@@ -315,6 +315,18 @@ console.log('A 取得发送权并添加文件…');
   await waitDom(wins.A, () => !!document.querySelector('#dock .draft-chip'));
   await shot(wins.A, '04-preparing-light.png', 800);
 
+  console.log('放弃发送确认弹窗（可勾选是否每次询问）…');
+  await clickIn(wins.A, '#dock [data-action="leave"]');
+  await waitDom(wins.A, () => {
+    const scrim = document.querySelector('#confirm-scrim');
+    const title = document.querySelector('#confirm-title');
+    const check = document.querySelector('#confirm-check-wrap');
+    return !!(scrim && !scrim.hidden && title && title.textContent === '放弃发送？' && check && !check.hidden);
+  }, 4000, 'abandon confirm dialog');
+  await shot(wins.A, '23-abandon-confirm-light.png', 500);
+  await clickIn(wins.A, '#confirm-cancel');
+  await waitDom(wins.A, () => !!document.querySelector('#confirm-scrim[hidden]'));
+
   console.log('B 排队…');
   await post(apps.B.port, '/api/token/action', { action: 'acquire' });
   await waitFor(() => st('B').myToken.position === 1 && st('A').token.queue.length === 1, 6000, 80, 'B queued');

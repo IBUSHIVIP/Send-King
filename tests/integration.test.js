@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 
 // Short windows keep the test fast.
 process.env.SK_DECISION_WINDOW_MS = '1800';
@@ -725,7 +726,7 @@ test('v1.2.8 UI 重构：顶部导航、圆角卡片、模式标签、统一确�
   assert.doesNotMatch(css, /\.ob-ring-fill[^{]*\{[^}]*fill:\s*var\(--ring-fill\)/);
 });
 
-test('v1.2.8 + v1.3.0 + v1.4.0 + v1.6.0 截图验收：23 张截图与 README 更新齐全', () => {
+test('v1.2.8 + v1.3.0 + v1.4.0 + v1.6.0 + v1.7.0 截图验收：24 张截图与 README 更新齐全', () => {
   const root = path.join(__dirname, '..');
   const shots = [
     '00-onboarding-light.png',
@@ -751,6 +752,7 @@ test('v1.2.8 + v1.3.0 + v1.4.0 + v1.6.0 截图验收：23 张截图与 README �
     '20-update-prompt-light.png',
     '21-update-downloading-light.png',
     '22-update-prompt-dark.png',
+    '23-abandon-confirm-light.png',
   ];
   for (const name of shots) {
     const p = path.join(root, 'docs', 'screenshots', name);
@@ -758,7 +760,7 @@ test('v1.2.8 + v1.3.0 + v1.4.0 + v1.6.0 截图验收：23 张截图与 README �
     assert.ok(fs.statSync(p).size > 15000, `screenshot too small ${name}`);
   }
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.ok(readme.includes('23 张'), 'README should mention 23 screenshots');
+  assert.ok(readme.includes('24 张'), 'README should mention 24 screenshots');
   assert.ok(readme.includes('一传多'), 'README should describe 一传多 / 指定设备');
   assert.ok(readme.includes('新手引导'), 'README should describe onboarding');
   assert.ok(!readme.includes('每页最多 8 台'), 'README should reflect 6 per page');
@@ -1089,12 +1091,12 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
   const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-  // ---- 三栏布局：顶部通栏 + 左发送栏 + 中间正圆 Send-圈 + 右侧圈内设备
+  // ---- 三栏布局：顶部通栏 + 左侧圈内设备 + 中间发送栏 + 右侧正圆 Send-圈
   const layoutAt = html.indexOf('class="circle-layout"');
   const stageAt = html.indexOf('class="stage" id="stage"');
   const sendAt = html.indexOf('id="send-panel"');
   const infoAt = html.indexOf('id="info-panel"');
-  assert.ok(layoutAt > 0 && stageAt > layoutAt && sendAt > stageAt && infoAt > sendAt, 'DOM 顺序应为 圈 → 发送栏 → 设备栏（窄屏自然折为单列）');
+  assert.ok(layoutAt > 0 && infoAt > layoutAt && sendAt > infoAt && stageAt > sendAt, 'DOM 顺序应为 圈内设备 → 发送栏 → Send-圈（与桌面三栏视觉顺序一致）');
   for (const id of ['send-panel', 'info-panel', 'side-overview', 'side-devices', 'side-recent', 'side-body', 'lan-card', 'device-popover']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
@@ -1102,11 +1104,14 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
   assert.match(html, /id="dock"/);
   assert.match(html, /id="receiving-dock"/);
   assert.match(html, /data-action="open-history"/);
-  assert.ok(html.indexOf('id="dock"') > sendAt && html.indexOf('id="dock"') < infoAt, '发送面板 dock 应位于左侧发送栏内');
+  assert.ok(html.indexOf('id="dock"') > sendAt && html.indexOf('id="dock"') < stageAt, '发送面板 dock 应位于中间发送栏内');
 
-  // CSS：≥1024px 三栏网格；左栏纵向 dock + 底部常驻发布按钮；窄屏默认单列
-  assert.match(css, /@media \(min-width: 1024px\)\s*\{[\s\S]*?\.circle-layout\s*\{[\s\S]*?grid-template-columns: 216px minmax\(0, 1fr\) 248px;[\s\S]*?grid-template-areas: "send stage info";/);
+  // CSS：≥1024px 三栏网格（设备 / 发送 / 圈）；左栏纵向发送面板 + 底部常驻发布按钮；窄屏默认单列圈优先
+  assert.match(css, /@media \(min-width: 1024px\)\s*\{[\s\S]*?\.circle-layout\s*\{[\s\S]*?grid-template-columns: 248px 216px minmax\(0, 1fr\);[\s\S]*?grid-template-areas: "info send stage";/);
   assert.match(css, /\.circle-layout\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;/);
+  assert.match(css, /\.circle-layout > \.stage\s*\{\s*order:\s*1;\s*\}/);
+  assert.match(css, /\.circle-layout > #send-panel\s*\{\s*order:\s*2;\s*\}/);
+  assert.match(css, /\.circle-layout > #info-panel\s*\{\s*order:\s*3;\s*\}/);
   assert.match(css, /\.circle-layout > \.stage\s*\{[^}]*height:\s*100%/);
   assert.match(css, /\.side-panel--left \.dock-card\s*\{[^}]*background:\s*transparent/);
   assert.match(css, /\.side-panel--left \.dock-foot\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;/);
@@ -1229,7 +1234,7 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
   assert.match(readme, /当前 Release 仅构建这两个平台/);
   assert.match(readme, /圈内设备/);
   assert.match(readme, /LOCALAPPDATA/);
-  assert.match(readme, /24 项测试/);
+  assert.match(readme, /25 项测试/);
   assert.match(readme, /仅 Windows \/ Android/);
   assert.match(readme, /三栏/);
 });
@@ -1422,4 +1427,153 @@ test('v1.6.0 局域网信息卡、设备等权无中心排布、左右栏去重�
   assert.ok(fs.existsSync(path.join(root, 'docs', 'screenshots', '03-device-detail-light.png')));
   assert.ok(fs.statSync(path.join(root, 'docs', 'screenshots', '03-device-detail-light.png')).size > 15000);
   assert.ok(fs.readFileSync(path.join(root, 'scripts', 'capture.js'), 'utf8').includes("process.env.SK_NETWORK_DEMO = '1'"));
+});
+
+test('v1.7.0 安卓启动修复、三栏重排、放弃发送确认偏好与选完即发', async (t) => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src', 'renderer', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  const transferSrc = fs.readFileSync(path.join(root, 'src', 'main', 'transfer.js'), 'utf8');
+  const cfgSrc = fs.readFileSync(path.join(root, 'src', 'main', 'config.js'), 'utf8');
+  const httpSrc = fs.readFileSync(path.join(root, 'src', 'main', 'http.js'), 'utf8');
+  const buildSrc = fs.readFileSync(path.join(root, 'scripts', 'build-mobile.mjs'), 'utf8');
+
+  // ---- 1) Android 启动即闪退：移动端 Node 运行时漏拷贝 network-info.js
+  assert.match(buildSrc, /'network-info\.js'/, 'build-mobile 核心拷贝清单必须包含 network-info.js');
+  assert.match(buildSrc, /requires \.\/\$\{req\}, but it is missing from mobile\/www\/nodejs/);
+  execFileSync(process.execPath, ['scripts/build-mobile.mjs'], { cwd: root, stdio: 'pipe' });
+  const nodeDir = path.join(root, 'mobile', 'www', 'nodejs');
+  assert.ok(fs.existsSync(path.join(nodeDir, 'network-info.js')), 'mobile/www/nodejs/network-info.js 应已生成');
+  assert.equal(
+    fs.readFileSync(path.join(nodeDir, 'network-info.js'), 'utf8'),
+    fs.readFileSync(path.join(root, 'src', 'main', 'network-info.js'), 'utf8')
+  );
+  for (const f of fs.readdirSync(nodeDir).filter((n) => n.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(nodeDir, f), 'utf8');
+    for (const m of src.matchAll(/require\(['"]\.\/([^'"]+)['"]\)/g)) {
+      const req = m[1];
+      const candidates = [req, `${req}.js`, path.join(req, 'index.js')].map((p) => path.join(nodeDir, p));
+      assert.ok(candidates.some((p) => fs.existsSync(p)), `mobile/${f} 的相对依赖 ./${req} 缺失`);
+    }
+  }
+  const graph = execFileSync(process.execPath, ['-e', "require('./mobile/www/nodejs/app.js'); console.log('mobile module graph ok')"], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.match(graph, /mobile module graph ok/);
+
+  // ---- 2) 三栏顺序：圈内设备最左 → 发送中间 → Send-圈最右；窄屏保持圈优先
+  assert.match(html, /id="info-panel"[\s\S]*id="send-panel"[\s\S]*class="stage" id="stage"/);
+  assert.match(css, /grid-template-columns: 248px 216px minmax\(0, 1fr\);/);
+  assert.match(css, /grid-template-areas: "info send stage";/);
+  assert.match(css, /\.circle-layout > \.stage\s*\{\s*order:\s*1;\s*\}/);
+  assert.match(css, /\.circle-layout > #send-panel\s*\{\s*order:\s*2;\s*\}/);
+  assert.match(css, /\.circle-layout > #info-panel\s*\{\s*order:\s*3;\s*\}/);
+
+  // ---- 3) 放弃发送权确认弹窗：可勾选「每次放弃发送前都询问」，并可在设置中重新开启
+  assert.match(html, /id="confirm-check-wrap"[\s\S]*id="confirm-check"[\s\S]*class="confirm-check-label" id="confirm-check-label"/);
+  assert.match(js, /const checkWrap = \$\('#confirm-check-wrap'\);/);
+  assert.match(js, /checkWrap\.hidden = false;/);
+  assert.match(js, /checkEl\.checked = opts\.checkbox\.checked !== false;/);
+  assert.match(js, /st\.opts\.checkbox \? \{ ok: !!result, checked: !!\(st\.checkEl && st\.checkEl\.checked\) \} : result/);
+  assert.match(js, /checkbox: \{ label: '每次放弃发送前都询问', checked: true \}/);
+  assert.match(js, /if \(ok && !res\.checked\) \{\s*state\.settings\.confirmAbandon = false;\s*api\('POST', '\/api\/settings', \{ confirmAbandon: false \}\);/);
+  assert.match(js, /const ask = state\.settings\.confirmAbandon !== false;/);
+  assert.match(js, /data-action="toggle-setting" data-setting="confirmAbandon"/);
+  assert.match(js, /id="lbl-confirm-abandon">放弃发送前确认/);
+  assert.match(cfgSrc, /confirmAbandon: true,/);
+  assert.match(cfgSrc, /typeof patch\.confirmAbandon === 'boolean'/);
+  assert.match(httpSrc, /'confirmAbandon'/);
+  assert.match(css, /\.confirm-check\s*\{[\s\S]*?min-height:\s*44px;/);
+  assert.match(css, /\.confirm-check\[hidden\]\s*\{\s*display:\s*none;/);
+  assert.match(css, /\.confirm-check input:checked \+ \.check-box/);
+
+  // ---- 4) 一步发送：选完文件 / 拖入即发布，保留指定设备入口与排队自动发送
+  const quickFn = js.slice(js.indexOf('async function quickSend()'), js.indexOf('async function act(name, el)'));
+  assert.ok(quickFn.length > 0);
+  assert.match(quickFn, /action: 'acquire', paths, autoPublish: true/);
+  assert.match(quickFn, /pickFilesMobile\(false, \{ autoPublish: true, releaseIfEmpty: true \}\)/);
+  assert.match(js, /async function autoPublishDraft\(\)/);
+  assert.match(js, /if \(opts\.autoPublish && okCount > 0\) await autoPublishDraft\(\);/);
+  assert.match(js, /input\.addEventListener\('cancel', \(\) => \{/);
+  const idleFn = js.slice(js.indexOf('// 4) idle'), js.indexOf('function sendingPanelHTML'));
+  assert.match(idleFn, /data-action="quick-send"/);
+  assert.match(idleFn, /<span>发送文件<\/span>/);
+  assert.match(idleFn, /data-action="prepare-send"/);
+  assert.match(idleFn, /指定设备发送/);
+  assert.match(idleFn, /选好文件后立即发给圈内设备/);
+  assert.doesNotMatch(idleFn, /点「发送文件」或把文件拖进窗口/);
+  assert.match(js, /case 'prepare-send':[\s\S]*?action: 'acquire'[\s\S]*?\/api\/draft\/targets', \{ targets: \[\] \}/);
+  assert.match(js, /const res = await api\('POST', '\/api\/token\/action', \{ action: 'acquire', paths, autoPublish: true \}\);/);
+  assert.match(css, /\.dock-quick-alt\s*\{[\s\S]*?margin-top:\s*12px;/);
+  assert.match(transferSrc, /async _tryAutoPublish\(\)/);
+  assert.match(transferSrc, /return \{ granted: true, immediate: true, \.\.\.pub \};/);
+  assert.match(transferSrc, /this\.intentAutoPublish = true;/);
+  assert.match(transferSrc, /if \(hadIntent && auto\) \{[\s\S]*?this\._autoPublish = true;[\s\S]*?this\._tryAutoPublish\(\)\.catch/);
+  assert.match(httpSrc, /queueIntent\(body\.paths \|\| \[\], \{ autoPublish: !!body\.autoPublish \}\)/);
+
+  // ---- 行为验证：设置持久化 + 立即自动发布 + 排队轮到后自动发布
+  const S = makeApp('v170-s', '发送端');
+  const R = makeApp('v170-r', '接收端');
+  t.after(async () => {
+    await S.stop();
+    await R.stop();
+  });
+  await S.start();
+  await R.start();
+  const sId = S.store.get().deviceId;
+  const rId = R.store.get().deviceId;
+  await waitFor(
+    'v170 peers',
+    () => S.getState().peers.some((p) => p.id === rId) && R.getState().peers.some((p) => p.id === sId),
+    12000
+  );
+  await waitFor('v170 token leader synced', () => {
+    const a = S.getState();
+    const b = R.getState();
+    return !!a.leaderId && a.leaderId === b.leaderId && a.token.leaderId === a.leaderId && a.token.phase === 'idle';
+  }, 12000);
+
+  assert.equal(S.getState().settings.confirmAbandon, true, '默认每次放弃发送前都确认');
+  const off = await api(S, 'POST', '/api/settings', { confirmAbandon: false });
+  assert.equal(off.status, 200);
+  assert.equal(off.data.settings.confirmAbandon, false);
+  await waitFor('confirmAbandon off', () => S.getState().settings.confirmAbandon === false);
+  const on = await api(S, 'POST', '/api/settings', { confirmAbandon: true });
+  assert.equal(on.data.settings.confirmAbandon, true);
+  await waitFor('confirmAbandon on', () => S.getState().settings.confirmAbandon === true);
+
+  const quick1 = path.join(ROOT, 'v170-quick-1.txt');
+  fs.writeFileSync(quick1, 'quick send one\n');
+  const acq = await api(S, 'POST', '/api/token/action', { action: 'acquire', paths: [quick1], autoPublish: true });
+  assert.equal(acq.status, 200, JSON.stringify(acq.data));
+  assert.equal(acq.data.result.granted, true);
+  assert.equal(acq.data.result.published, true, '空闲时选完文件应立即发布');
+  await waitFor('R incoming quick 1', () => R.getState().incoming.length === 1);
+  assert.equal(R.getState().incoming[0].files[0].name, 'v170-quick-1.txt');
+  await api(R, 'POST', `/api/incoming/${encodeURIComponent(R.getState().incoming[0].id)}/reject`, {});
+  await waitFor('S quick 1 finished', () => S.getState().sending === null, 15000);
+  await waitFor('S token idle after quick 1', () => {
+    const st = S.getState();
+    return st.token.holderId === null && st.token.phase === 'idle';
+  }, 8000);
+
+  const hold = await api(S, 'POST', '/api/token/action', { action: 'acquire' });
+  assert.equal(hold.data.result.granted, true);
+  await waitFor('S preparing token', () => S.getState().token.holderId === sId && S.getState().token.phase === 'preparing');
+  const quick2 = path.join(ROOT, 'v170-quick-2.txt');
+  fs.writeFileSync(quick2, 'quick send two\n');
+  const queued = await api(R, 'POST', '/api/token/action', { action: 'acquire', paths: [quick2], autoPublish: true });
+  assert.equal(queued.status, 200, JSON.stringify(queued.data));
+  assert.equal(queued.data.result.granted, false);
+  assert.equal(queued.data.result.position, 1);
+  await waitFor('R queued', () => R.getState().myToken.position === 1);
+  await api(S, 'POST', '/api/token/action', { action: 'leave' });
+  await waitFor('R auto published after promotion', () => {
+    const st = R.getState();
+    return st.token.holderId === rId && !!st.sending && st.sending.phase === 'waiting';
+  }, 12000);
+  await waitFor('S incoming quick 2', () => S.getState().incoming.length === 1);
+  assert.equal(S.getState().incoming[0].files[0].name, 'v170-quick-2.txt');
 });

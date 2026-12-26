@@ -125,7 +125,7 @@ async function handleApi(app, req, res, url, method) {
   if (method === 'POST' && p === '/api/token/action') {
     const body = await readJsonBody(req);
     if (body.action === 'acquire') {
-      const r = await app.transfer.queueIntent(body.paths || []);
+      const r = await app.transfer.queueIntent(body.paths || [], { autoPublish: !!body.autoPublish });
       if (r && r.error) return sendJson(res, 503, { error: '无法连接发送协调者，请稍后再试' });
       return sendJson(res, 200, { ok: true, result: r });
     }
@@ -244,7 +244,7 @@ async function handleApi(app, req, res, url, method) {
   if (method === 'POST' && p === '/api/settings') {
     const body = await readJsonBody(req);
     const patch = {};
-    for (const k of ['deviceName', 'saveDir', 'stealth', 'autoAcceptTrusted', 'theme', 'onboardingSeen']) {
+    for (const k of ['deviceName', 'saveDir', 'stealth', 'autoAcceptTrusted', 'confirmAbandon', 'theme', 'onboardingSeen']) {
       if (body[k] !== undefined) patch[k] = body[k];
     }
     app.updateSettings(patch);
