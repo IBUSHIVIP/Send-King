@@ -90,8 +90,9 @@
   SetOutPath $TEMP
   ${If} ${isUpdated}
     ClearErrors
+    StrCpy $1 ""
     FindFirst $0 $1 "$INSTDIR\*"
-    ${DoWhile} $0 != ""
+    ${DoWhile} $1 != ""
       ${If} $1 != "."
       ${AndIf} $1 != ".."
       ${AndIf} $1 != "data"
@@ -103,7 +104,10 @@
       ${EndIf}
       ClearErrors
       FindNext $0 $1
-    ${LoopWhile} $0 != ""
+      ${If} ${Errors}
+        ${Break}
+      ${EndIf}
+    ${LoopWhile} $1 != ""
     FindClose $0
     ClearErrors
   ${Else}

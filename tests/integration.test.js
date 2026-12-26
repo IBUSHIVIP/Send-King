@@ -1599,6 +1599,8 @@ test('v1.8.0 Windows 安装包、安装目录数据存储、开机自启动与�
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
   assert.match(yml, /name: Windows Installer/);
   assert.match(yml, /npx electron-builder --win nsis --x64 --publish always/);
+  assert.match(yml, /gh release upload "\$TAG" release-assets\/\*\.apk --clobber/);
+  assert.doesNotMatch(yml, /softprops\/action-gh-release/, 'Android 发布改用 gh release upload，避免与 electron-builder 并发建 Release 冲突');
 
   // ---- 2. 安装 / 卸载脚本：自启动页、强制当前用户、更新保留 data、清理 LocalAppData 缓存
   assert.match(installer, /!macro customInit[\s\S]*?ReadRegStr \$0 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "SendKing"[\s\S]*?!macroend/);
@@ -1612,6 +1614,10 @@ test('v1.8.0 Windows 安装包、安装目录数据存储、开机自启动与�
   assert.match(installer, /RMDir \/r "\$LOCALAPPDATA\\send-king-updater"/);
   assert.match(installer, /!macro customUnInstall[\s\S]*?\$\{IfNot\} \$\{isUpdated\}[\s\S]*?DeleteRegValue HKCU/);
   assert.match(installer, /!macro customRemoveFiles[\s\S]*?\$\{If\} \$\{isUpdated\}[\s\S]*?\$\{AndIf\} \$1 != "data"[\s\S]*?\$\{Else\}[\s\S]*?RMDir \/r "\$INSTDIR"[\s\S]*?!macroend/);
+  // 覆盖更新遍历目录时必须以 FindNext 的 $1 / 错误标志判断结束；用 $0 句柄判断会在删除文件后死循环
+  assert.match(installer, /\$\{DoWhile\} \$1 != ""/);
+  assert.match(installer, /FindNext \$0 \$1\s*\r?\n\s*\$\{If\} \$\{Errors\}[\s\S]*?\$\{Break\}[\s\S]*?\$\{LoopWhile\} \$1 != ""/);
+  assert.doesNotMatch(installer, /DoWhile\} \$0 != ""|LoopWhile\} \$0 != ""/);
 
   // ---- 3. 主进程：安装版在单实例锁与 ready 之前重定向所有路径到 <安装目录>\data
   const idxUserData = mainSrc.indexOf("app.setPath('userData', installedLayout.dataDir)");
