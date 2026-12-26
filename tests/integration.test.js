@@ -1182,17 +1182,13 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
     const exitPart = out.slice(out.indexOf('SetOutPath $EXEDIR'));
     assert.doesNotMatch(exitPart, /RMDir \/r \$INSTDIR/, '退出时不再删除缓存目录');
     assert.equal(patchPortableTemplate(fixture).patched, false, '补丁应幂等');
-    // 实际模板也必须带上补丁（afterPack / CI 构建前都会调用）
-    const real = patchPortableTemplate();
-    assert.ok(real.patched || real.reason === 'already-patched');
-    const realTemplate = fs.readFileSync(require('../scripts/patch-portable.cjs').TEMPLATE, 'utf8');
-    assert.match(realTemplate, /SENDKING_PORTABLE_CACHE/);
+    // v1.8.0 起 Windows 改为 NSIS 安装版，不再构建便携版；补丁脚本仅作为历史兼容留存，afterPack 只负责瘦身
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
   const afterPackSrc = fs.readFileSync(path.join(root, 'scripts', 'after-pack.cjs'), 'utf8');
-  assert.match(afterPackSrc, /require\('\.\/patch-portable\.cjs'\)/);
-  assert.match(afterPackSrc, /patchPortableTemplate\(\)/);
+  assert.match(afterPackSrc, /dxcompiler\.dll/);
+  assert.doesNotMatch(afterPackSrc, /patch-portable/);
   assert.ok(!pkg.build.portable || !('unpackDirName' in pkg.build.portable), '不再依赖每次启动解压到 TEMP 的 unpackDirName');
 
   // 主进程并行启动：setProxy 与本地服务并行；Store 启动时仅首次/迁移写盘
@@ -1218,23 +1214,25 @@ test('v1.5.0 三栏 Send-圈布局、Windows 便携版启动缓存与仅 Windows
     fs.rmSync(storeDir, { recursive: true, force: true });
   }
 
-  // ---- CI：只保留 windows + android 两个 job，不再打包 macOS / Linux / iOS
+  // ---- CI：只保留 windows + android 两个 job，不再打包 macOS / Linux / iOS；Windows 改为 NSIS 安装包
   const jobsPart = yml.split(/^jobs:\s*$/m)[1] || '';
   const jobNames = [...jobsPart.matchAll(/^ {2}([a-zA-Z0-9_-]+):\s*$/gm)].map((m) => m[1]);
   assert.deepEqual(jobNames, ['windows', 'android']);
-  assert.match(yml, /node scripts\/patch-portable\.cjs/);
-  assert.match(yml, /electron-builder --win portable --x64 --publish always/);
+  assert.match(yml, /electron-builder --win nsis --x64 --publish always/);
+  assert.match(yml, /electron-builder --win nsis --x64 --publish never/);
+  assert.doesNotMatch(yml, /patch-portable|--win portable/);
   assert.match(yml, /runs-on: windows-latest/);
   assert.match(yml, /runs-on: ubuntu-latest/);
   assert.doesNotMatch(yml, /runs-on:\s*macos|macos-(?:latest|\d)|xcodebuild|AppImage|\.dmg|\.deb|\.ipa|^ {2}ios:/im);
   assert.doesNotMatch(yml, /matrix:/);
-  assert.ok(!('unpackDirName' in (pkg.build.portable || {})));
+  assert.equal(pkg.build.win.target[0].target, 'nsis');
+  assert.ok(!pkg.build.portable, '不再构建免安装便携版');
 
   // README 同步
   assert.match(readme, /当前 Release 仅构建这两个平台/);
   assert.match(readme, /圈内设备/);
   assert.match(readme, /LOCALAPPDATA/);
-  assert.match(readme, /25 项测试/);
+  assert.match(readme, /26 项测试/);
   assert.match(readme, /仅 Windows \/ Android/);
   assert.match(readme, /三栏/);
 });
@@ -1576,4 +1574,445 @@ test('v1.7.0 安卓启动修复、三栏重排、放弃发送确认偏好与选�
   }, 12000);
   await waitFor('S incoming quick 2', () => S.getState().incoming.length === 1);
   assert.equal(S.getState().incoming[0].files[0].name, 'v170-quick-2.txt');
+});
+
+test('v1.8.0 Windows 安装包、安装目录数据存储、开机自启动与静默覆盖更新', async (t) => {
+  const root = path.join(__dirname, '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(root, 'src', 'main', 'app.js'), 'utf8');
+  const httpSrc = fs.readFileSync(path.join(root, 'src', 'main', 'http.js'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
+  const installer = fs.readFileSync(path.join(root, 'build', 'installer.nsh'), 'utf8');
+
+  // ---- 1. 打包配置：Windows 目标由 portable 改为 NSIS 安装包，可改安装目录、无管理员权限要求
+  assert.equal(pkg.version, '1.8.0');
+  assert.match(pkg.build.win.artifactName, /^Send-King-Setup-\$\{version\}-win-\$\{arch\}\.\$\{ext\}$/);
+  assert.deepEqual(pkg.build.win.target, [{ target: 'nsis', arch: ['x64'] }]);
+  assert.equal(pkg.build.portable, undefined);
+  assert.equal(pkg.build.nsis.oneClick, false);
+  assert.equal(pkg.build.nsis.allowToChangeInstallationDirectory, true);
+  assert.equal(pkg.build.nsis.perMachine, false);
+  assert.equal(pkg.build.nsis.allowElevation, false);
+  assert.equal(pkg.build.nsis.include, 'build/installer.nsh');
+  assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
+  assert.match(yml, /name: Windows Installer/);
+  assert.match(yml, /npx electron-builder --win nsis --x64 --publish always/);
+
+  // ---- 2. 安装 / 卸载脚本：自启动页、强制当前用户、更新保留 data、清理 LocalAppData 缓存
+  assert.match(installer, /!macro customInit[\s\S]*?ReadRegStr \$0 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "SendKing"[\s\S]*?!macroend/);
+  assert.match(installer, /!macro customInstallMode[\s\S]*?StrCpy \$isForceCurrentInstall "1"[\s\S]*?!macroend/);
+  assert.match(installer, /!macro customPageAfterChangeDir[\s\S]*?Page custom AutoStartPageCreate AutoStartPageLeave[\s\S]*?!macroend/);
+  assert.match(installer, /登录 Windows 后自动启动 Send King/);
+  assert.match(installer, /安装目录下的 data 文件夹/);
+  assert.match(installer, /!macro customInstall[\s\S]*?WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "SendKing"/);
+  assert.match(installer, /DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "SendKing"/);
+  assert.match(installer, /Delete "\$LOCALAPPDATA\\\$\{APP_INSTALLER_STORE_FILE\}"/);
+  assert.match(installer, /RMDir \/r "\$LOCALAPPDATA\\send-king-updater"/);
+  assert.match(installer, /!macro customUnInstall[\s\S]*?\$\{IfNot\} \$\{isUpdated\}[\s\S]*?DeleteRegValue HKCU/);
+  assert.match(installer, /!macro customRemoveFiles[\s\S]*?\$\{If\} \$\{isUpdated\}[\s\S]*?\$\{AndIf\} \$1 != "data"[\s\S]*?\$\{Else\}[\s\S]*?RMDir \/r "\$INSTDIR"[\s\S]*?!macroend/);
+
+  // ---- 3. 主进程：安装版在单实例锁与 ready 之前重定向所有路径到 <安装目录>\data
+  const idxUserData = mainSrc.indexOf("app.setPath('userData', installedLayout.dataDir)");
+  const idxLock = mainSrc.indexOf('app.requestSingleInstanceLock()');
+  assert.ok(idxUserData > 0 && idxLock > 0 && idxUserData < idxLock, '数据路径重定向必须早于单实例锁');
+  assert.match(mainSrc, /IS_INSTALLED_BUILD = app\.isPackaged && process\.platform === 'win32' && !process\.env\.PORTABLE_EXECUTABLE_FILE/);
+  assert.match(mainSrc, /locations\.installedDataLayout\(path\.dirname\(process\.execPath\)\)/);
+  for (const p of ['sessionData', 'logs', 'crashDumps', 'temp']) {
+    assert.match(mainSrc, new RegExp(`app\\.setPath\\('${p}', installedLayout\\.`));
+  }
+  assert.match(mainSrc, /locations\.finalizeInstalledLayout\(installedLayout, installedLegacy\)/);
+  assert.match(mainSrc, /new AutostartManager\(\{ exePath: process\.execPath \}\)/);
+  assert.match(mainSrc, /new SendKingApp\(\{ dataDir, desktopDir: app\.getPath\('desktop'\), autostart, storage \}\)/);
+  assert.match(mainSrc, /if \(!HAS_CUSTOM_DATA_DIR && !process\.env\.SK_MULTI\)/);
+  assert.match(mainSrc, /const nsis = IS_INSTALLED_BUILD && !portable/);
+  assert.match(mainSrc, /installedLayout\s*\?\s*installedLayout\.updatesDir/);
+  assert.match(httpSrc, /'onboardingSeen', 'autoStart'/);
+  assert.match(appSrc, /autoStartAvailable: !!this\.autoStartAvailable/);
+  assert.match(appSrc, /storage: this\.storage/);
+  assert.match(appSrc, /this\.autostart\.setEnabled\(want\)/);
+
+  // ---- 4. 安装目录数据布局、旧便携版数据迁移与缓存清理
+  const locations = require('../src/main/locations');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-v180-locations-'));
+  try {
+    const installDir = path.join(base, 'My Apps', 'Send King');
+    const layout = locations.installedDataLayout(installDir);
+    assert.equal(layout.installDir, path.resolve(installDir));
+    assert.equal(layout.dataDir, path.join(path.resolve(installDir), 'data'));
+    for (const key of ['sessionDir', 'logsDir', 'crashDumpsDir', 'tempDir', 'updatesDir']) {
+      assert.ok(layout[key].startsWith(layout.dataDir + path.sep), `${key} 必须位于安装目录 data 下`);
+    }
+    locations.ensureInstalledDirs(layout);
+    for (const dir of [layout.dataDir, layout.sessionDir, layout.logsDir, layout.crashDumpsDir, layout.tempDir, layout.updatesDir]) {
+      assert.ok(fs.existsSync(dir), `应创建目录 ${dir}`);
+    }
+
+    const env = {
+      APPDATA: path.join(base, 'Roaming'),
+      LOCALAPPDATA: path.join(base, 'Local'),
+      TEMP: path.join(base, 'SysTemp'),
+      TMP: path.join(base, 'SysTemp'),
+      SystemRoot: 'C:\\Windows',
+    };
+    const legacyApp = path.join(env.APPDATA, 'Send King');
+    fs.mkdirSync(legacyApp, { recursive: true });
+    fs.writeFileSync(path.join(legacyApp, 'settings.json'), JSON.stringify({ deviceName: '旧便携版设备', theme: 'fresh', confirmAbandon: true }));
+    fs.writeFileSync(path.join(legacyApp, 'history.json'), JSON.stringify([{ id: 'old-1' }]));
+    fs.writeFileSync(path.join(legacyApp, 'Cache.bin'), 'cache');
+    const oldPortable = path.join(env.LOCALAPPDATA, 'SendKing', 'app-1.7.0');
+    fs.mkdirSync(oldPortable, { recursive: true });
+    fs.writeFileSync(path.join(oldPortable, 'dummy.dll'), 'old');
+    const oldUpdaterCache = path.join(env.LOCALAPPDATA, 'send-king-updater');
+    fs.mkdirSync(oldUpdaterCache, { recursive: true });
+    fs.writeFileSync(path.join(oldUpdaterCache, 'installer.exe'), 'installer-cache');
+    const oldTempUpdate = path.join(env.TEMP, 'send-king-update');
+    fs.mkdirSync(oldTempUpdate, { recursive: true });
+    fs.writeFileSync(path.join(oldTempUpdate, 'Send-King-1.7.0-win-x64.exe'), 'old-setup');
+    fs.writeFileSync(path.join(env.TEMP, 'other-app.tmp'), 'keep');
+
+    // 安装目录 data 中已有的上次更新安装包与临时文件会在启动时清理
+    fs.writeFileSync(path.join(layout.updatesDir, 'Send-King-Setup-1.7.0-win-x64.exe'), 'old-setup');
+    fs.writeFileSync(path.join(layout.updatesDir, 'apply-update.vbs'), 'old-script');
+    fs.writeFileSync(path.join(layout.tempDir, 'leftover.tmp'), 'leftover');
+
+    const legacy = locations.legacyLocations(env, 'win32');
+    assert.deepEqual(legacy.appDataDirs, [legacyApp, path.join(env.APPDATA, 'send-king')]);
+    assert.deepEqual(legacy.oldUpdateDirs, [oldTempUpdate]);
+    assert.deepEqual(legacy.oldPortableCaches, [path.join(env.LOCALAPPDATA, 'SendKing')]);
+    assert.deepEqual(legacy.oldUpdaterCacheDirs, [oldUpdaterCache]);
+
+    const result = locations.finalizeInstalledLayout(layout, legacy);
+    assert.equal(result.migration.migrated, true);
+    assert.equal(result.migration.from, legacyApp);
+    const migratedSettings = JSON.parse(fs.readFileSync(path.join(layout.dataDir, 'settings.json'), 'utf8'));
+    assert.equal(migratedSettings.deviceName, '旧便携版设备');
+    assert.equal(migratedSettings.theme, 'fresh');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(layout.dataDir, 'history.json'), 'utf8')), [{ id: 'old-1' }]);
+    assert.equal(fs.existsSync(legacyApp), false, '迁移后应清理旧 AppData 目录');
+    assert.equal(fs.existsSync(path.join(env.LOCALAPPDATA, 'SendKing')), false, '应清理旧免安装缓存');
+    assert.equal(fs.existsSync(oldUpdaterCache), false, '应清理旧更新缓存');
+    assert.equal(fs.existsSync(oldTempUpdate), false, '应清理旧 TEMP 更新包目录');
+    assert.equal(fs.existsSync(path.join(env.TEMP, 'other-app.tmp')), true, '不能误删其它程序的临时文件');
+    assert.equal(fs.existsSync(path.join(layout.updatesDir, 'Send-King-Setup-1.7.0-win-x64.exe')), false);
+    assert.equal(fs.existsSync(path.join(layout.updatesDir, 'apply-update.vbs')), false);
+    assert.equal(fs.existsSync(path.join(layout.tempDir, 'leftover.tmp')), false);
+
+    // 已有新设置时不覆盖；且如果安装目录恰好位于旧缓存目录内，不能删除旧缓存（否则会删掉自己）
+    fs.writeFileSync(path.join(layout.dataDir, 'settings.json'), JSON.stringify({ deviceName: '新安装版' }));
+    locations.ensureInstalledDirs(layout);
+    const again = locations.migrateLegacyData(layout, legacy);
+    assert.equal(again.migrated, false);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(layout.dataDir, 'settings.json'), 'utf8')).deviceName, '新安装版');
+
+    const nestedEnv = {
+      APPDATA: path.join(base, 'Roaming2'),
+      LOCALAPPDATA: path.join(base, 'Local2'),
+      TEMP: path.join(base, 'SysTemp2'),
+      TMP: path.join(base, 'SysTemp2'),
+    };
+    const oldCache2 = path.join(nestedEnv.LOCALAPPDATA, 'SendKing');
+    const nestedInstall = path.join(oldCache2, 'custom-install');
+    fs.mkdirSync(path.join(oldCache2, 'app-1.7.0'), { recursive: true });
+    fs.writeFileSync(path.join(oldCache2, 'app-1.7.0', 'keep.txt'), 'x');
+    const nestedLayout = locations.installedDataLayout(nestedInstall);
+    locations.cleanupLegacyLocations(nestedLayout, locations.legacyLocations(nestedEnv, 'win32'));
+    assert.equal(fs.existsSync(path.join(oldCache2, 'app-1.7.0', 'keep.txt')), true, '安装目录在旧缓存内时不可清理该缓存');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+
+  // ---- 5. 开机自启动控制器：只操作 HKCU\...\Run 的 SendKing 值，不弹出命令行窗口
+  const auto = require('../src/main/autostart');
+  assert.equal(auto.RUN_KEY, 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run');
+  assert.equal(auto.VALUE_NAME, 'SendKing');
+  assert.deepEqual(auto.buildQueryArgs(), ['query', auto.RUN_KEY, '/v', 'SendKing']);
+  assert.deepEqual(auto.buildEnableArgs('C:\\Program Files\\Send King\\Send King.exe'), [
+    'add',
+    auto.RUN_KEY,
+    '/v',
+    'SendKing',
+    '/t',
+    'REG_SZ',
+    '/d',
+    '"C:\\Program Files\\Send King\\Send King.exe"',
+    '/f',
+  ]);
+  assert.deepEqual(auto.buildDisableArgs(), ['delete', auto.RUN_KEY, '/v', 'SendKing', '/f']);
+  assert.equal(auto.parseRunValue('\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    SendKing    REG_SZ    "C:\\Apps\\Send King\\Send King.exe"\r\n'), 'C:\\Apps\\Send King\\Send King.exe');
+  assert.equal(auto.parseRunValue(''), '');
+
+  let regValue = '';
+  const regCalls = [];
+  const mockExec = (exe, args, opts) => {
+    regCalls.push({ exe, args, opts });
+    assert.equal(opts.windowsHide, true, 'reg.exe 调用必须隐藏窗口');
+    if (args[0] === 'query') {
+      if (!regValue) throw new Error('not found');
+      return `HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    SendKing    REG_SZ    ${regValue}\r\n`;
+    }
+    if (args[0] === 'add') {
+      regValue = args[args.indexOf('/d') + 1];
+      return '';
+    }
+    if (args[0] === 'delete') {
+      if (!regValue) throw new Error('not found');
+      regValue = '';
+      return '';
+    }
+    return '';
+  };
+  const exePath = path.join(base, 'Install Dir', 'Send King.exe');
+  const mgr = new auto.AutostartManager({ platform: 'win32', exePath, regExe: 'C:\\Windows\\System32\\reg.exe', execFile: mockExec });
+  assert.equal(mgr.available, true);
+  assert.equal(mgr.isEnabled(), false);
+  const on = mgr.setEnabled(true);
+  assert.deepEqual(on, { ok: true, enabled: true });
+  assert.equal(mgr.isEnabled(), true);
+  assert.equal(mgr.getRegisteredPath(), exePath);
+  assert.ok(regCalls.some((c) => c.args[0] === 'add' && c.args.includes(`"${exePath}"`)));
+  const off = mgr.setEnabled(false);
+  assert.deepEqual(off, { ok: true, enabled: false });
+  assert.equal(mgr.isEnabled(), false);
+  const linuxMgr = new auto.AutostartManager({ platform: 'linux', exePath: '/opt/send-king', execFile: mockExec });
+  assert.equal(linuxMgr.available, false);
+  assert.equal(linuxMgr.setEnabled(true).ok, false);
+
+  // ---- 6. 更新器：nsis 模式、Setup 资产优先、下载到安装目录 data\updates、无窗口静默更新脚本
+  const { UpdateManager, pickAsset, nsisUpdateScript, nsisUpdateEnv } = require('../src/main/updater');
+  const assets = [
+    { name: 'Send-King-1.7.0-win-x64.exe', browser_download_url: 'https://example.test/portable.exe' },
+    { name: 'Send-King-Setup-1.8.0-win-x64.exe', browser_download_url: 'https://example.test/setup.exe' },
+    { name: 'Send-King-1.8.0-android.apk', browser_download_url: 'https://example.test/app.apk' },
+  ];
+  assert.equal(pickAsset(assets, 'win32', 'x64').name, 'Send-King-Setup-1.8.0-win-x64.exe');
+  assert.equal(pickAsset(assets, 'android', 'arm64').name, 'Send-King-1.8.0-android.apk');
+
+  const upBase = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-v180-updater-'));
+  try {
+    const installDir = path.join(upBase, 'Install With Space');
+    const dataDir = path.join(installDir, 'data');
+    const updatesDir = path.join(dataDir, 'updates');
+    const exeInInstall = path.join(installDir, 'Send King.exe');
+    fs.mkdirSync(updatesDir, { recursive: true });
+    fs.mkdirSync(upBase, { recursive: true });
+    // 预置一个旧安装包，下载新包后应清理旧包
+    fs.writeFileSync(path.join(updatesDir, 'Send-King-Setup-1.7.0-win-x64.exe'), 'old');
+
+    const payload = Buffer.from('fake-setup-binary-v180');
+    let downloadUrlSeen = '';
+    const fakeNetFetch = async (url) => {
+      downloadUrlSeen = url;
+      let sent = false;
+      return {
+        status: 200,
+        headers: { get: (k) => (String(k).toLowerCase() === 'content-length' ? String(payload.length) : null) },
+        body: {
+          getReader() {
+            return {
+              async read() {
+                if (sent) return { done: true, value: undefined };
+                sent = true;
+                return { done: false, value: new Uint8Array(payload) };
+              },
+            };
+          },
+        },
+      };
+    };
+    const um = new UpdateManager({
+      currentVersion: '1.8.0',
+      platform: 'win32',
+      arch: 'x64',
+      nsis: true,
+      updateDir: updatesDir,
+      installDir,
+      exePath: exeInInstall,
+      netFetch: fakeNetFetch,
+      env: { SystemRoot: 'C:\\Windows', SK_VERSION: '1.8.0', SK_DATA_DIR: dataDir, SK_UPDATE_DIR: updatesDir },
+      wscriptPath: 'wscript.exe',
+    });
+    assert.equal(um.getState().mode, 'nsis');
+    um._patch({
+      status: 'available',
+      latestVersion: '1.8.1',
+      notes: '更新说明',
+      downloadUrl: 'https://example.test/Send-King-Setup-1.8.1-win-x64.exe',
+      assetName: 'Send-King-Setup-1.8.1-win-x64.exe',
+      size: payload.length,
+    });
+    const afterDownload = await um.download();
+    assert.equal(downloadUrlSeen, 'https://example.test/Send-King-Setup-1.8.1-win-x64.exe');
+    assert.equal(afterDownload.status, 'downloaded');
+    assert.equal(afterDownload.percent, 100);
+    const downloadedPath = path.join(updatesDir, 'Send-King-Setup-1.8.1-win-x64.exe');
+    assert.ok(fs.existsSync(downloadedPath), '安装包应下载到安装目录 data\\updates');
+    assert.deepEqual(fs.readFileSync(downloadedPath), payload);
+    assert.equal(fs.existsSync(path.join(updatesDir, 'Send-King-Setup-1.7.0-win-x64.exe')), false, '应清理上一次遗留的安装包');
+    // 不会写到系统 TEMP 下
+    assert.equal(fs.existsSync(path.join(os.tmpdir(), 'send-king-update', 'Send-King-Setup-1.8.1-win-x64.exe')), false);
+
+    // 静默更新：生成无窗口 VBS，参数通过环境变量传递（兼容中文 / 空格路径），不继承旧进程的 SK_DATA_DIR
+    const spawnCalls = [];
+    um.spawnFn = (host, args, opts) => {
+      spawnCalls.push({ host, args, opts });
+      return { on() {}, unref() {} };
+    };
+    let quitCount = 0;
+    um.onQuit = () => {
+      quitCount++;
+    };
+    const installRes = um.install();
+    assert.equal(installRes.ok, true);
+    assert.equal(spawnCalls.length, 1);
+    assert.equal(spawnCalls[0].host, 'wscript.exe');
+    assert.equal(spawnCalls[0].opts.windowsHide, true);
+    assert.equal(spawnCalls[0].opts.detached, true);
+    assert.equal(spawnCalls[0].args[0], '//nologo');
+    assert.equal(spawnCalls[0].args[1], '//B');
+    const scriptPath = spawnCalls[0].args[2];
+    assert.equal(scriptPath, path.join(updatesDir, 'apply-update.vbs'));
+    const env = spawnCalls[0].opts.env;
+    assert.equal(env.SK_SETUP, downloadedPath);
+    assert.equal(env.SK_INSTALL_DIR, installDir);
+    assert.equal(env.SK_APP_EXE, exeInInstall);
+    assert.equal(env.SK_PID, String(process.pid));
+    assert.equal(env.SK_DATA_DIR, undefined, '新版本必须重新按安装目录推导数据路径');
+    assert.equal(env.SK_UPDATE_DIR, undefined);
+    assert.equal(env.SK_VERSION, undefined);
+    const script = fs.readFileSync(scriptPath, 'ascii');
+    assert.match(script, /Option Explicit/);
+    assert.match(script, /Win32_Process WHERE ProcessId/);
+    assert.match(script, /cmd = """" & setup & """ \/S \/D=" & installDir/);
+    assert.match(script, /sh\.Run cmd, 0, True/);
+    assert.match(script, /fso\.DeleteFile setup, True/);
+    assert.match(script, /sh\.Run """" & appExe & """", 1, False/);
+    assert.match(script, /fso\.DeleteFile WScript\.ScriptFullName, True/);
+    assert.ok(!/[^\x00-\x7f]/.test(nsisUpdateScript()), 'VBS 脚本必须全部为 ASCII');
+    assert.ok(!/[^\x00-\x7f]/.test(require('../src/main/updater').portableUpdateScript()), '便携版 VBS 也保持 ASCII');
+    await sleep(650);
+    assert.equal(quitCount, 1, '启动 VBS 后应退出旧程序以释放文件锁');
+    assert.equal(fs.existsSync(scriptPath), true);
+
+    const envTest = nsisUpdateEnv({ SK_VERSION: '1.8.0', SK_DATA_DIR: 'd', SK_UPDATE_DIR: 'u', KEEP: '1' }, {
+      setup: 's',
+      installDir: 'C:\\应用\\Send King',
+      appExe: 'C:\\应用\\Send King\\Send King.exe',
+      pid: 4321,
+      testNoStart: true,
+    });
+    assert.equal(envTest.SK_INSTALL_DIR, 'C:\\应用\\Send King');
+    assert.equal(envTest.KEEP, '1');
+    assert.equal(envTest.SK_TEST_NO_START, '1');
+    assert.equal(envTest.SK_DATA_DIR, undefined);
+    assert.equal(envTest.SK_VERSION, undefined);
+
+    // 没有下载包 / 安装目录非法时，install 返回失败并给出错误文案，而不是启动脚本
+    const bad = new UpdateManager({
+      currentVersion: '1.8.0',
+      platform: 'win32',
+      nsis: true,
+      installDir: '',
+      updateDir: updatesDir,
+      spawnFn: () => {
+        throw new Error('should not spawn');
+      },
+    });
+    bad._patch({ status: 'downloaded', mode: 'nsis' });
+    bad._downloadedFile = path.join(updatesDir, 'missing.exe');
+    const badRes = bad.install();
+    assert.equal(badRes.ok, false);
+    assert.match(bad.getState().error, /安装目录|安装包/);
+  } finally {
+    fs.rmSync(upBase, { recursive: true, force: true });
+  }
+
+  // ---- 7. 设置接口：开机自启动开关读写、失败回滚、持久化隔离
+  const fakeState = { enabled: false, calls: [], queries: 0 };
+  const fakeAuto = {
+    available: true,
+    isEnabled() {
+      fakeState.queries++;
+      return fakeState.enabled;
+    },
+    setEnabled(v) {
+      fakeState.calls.push(v);
+      fakeState.enabled = v;
+      return { ok: true, enabled: v };
+    },
+  };
+  const installApp = new SendKingApp({
+    dataDir: path.join(ROOT, 'v180-installed', 'data'),
+    saveDir: path.join(ROOT, 'v180-installed', 'received'),
+    name: '安装版 PC',
+    kind: 'laptop',
+    autostart: fakeAuto,
+    storage: { installed: true, installDir: 'C:\\Apps\\Send King', dataDir: 'C:\\Apps\\Send King\\data', updatesDir: 'C:\\Apps\\Send King\\data\\updates' },
+  });
+  t.after(() => installApp.stop());
+  await installApp.start();
+  const st0 = installApp.getState();
+  assert.equal(st0.settings.autoStartAvailable, true);
+  assert.equal(st0.settings.autoStart, false);
+  assert.equal(st0.storage.installed, true);
+  assert.equal(st0.storage.dataDir, 'C:\\Apps\\Send King\\data');
+  assert.equal(fakeState.queries, 1, 'getState 不应反复调用注册表查询');
+  for (let i = 0; i < 4; i++) installApp.getState();
+  assert.equal(fakeState.queries, 1);
+
+  const enableRes = await api(installApp, 'POST', '/api/settings', { autoStart: true });
+  assert.equal(enableRes.status, 200, JSON.stringify(enableRes.data));
+  assert.equal(enableRes.data.ok, true);
+  assert.equal(enableRes.data.settings.autoStart, true);
+  assert.equal(installApp.getState().settings.autoStart, true);
+  assert.deepEqual(fakeState.calls, [true]);
+  assert.equal('autoStart' in installApp.store.get(), false, '开机自启动状态由系统注册表维护，不写入 settings.json');
+  assert.equal(fakeState.queries, 1, '切换后直接更新缓存状态，不额外查询');
+  const disableRes = await api(installApp, 'POST', '/api/settings', { autoStart: false });
+  assert.equal(disableRes.status, 200);
+  assert.equal(disableRes.data.settings.autoStart, false);
+  assert.deepEqual(fakeState.calls, [true, false]);
+
+  const failApp = new SendKingApp({
+    dataDir: path.join(ROOT, 'v180-fail', 'data'),
+    saveDir: path.join(ROOT, 'v180-fail', 'received'),
+    name: '启动项失败',
+    kind: 'laptop',
+    autostart: {
+      available: true,
+      isEnabled: () => false,
+      setEnabled: () => ({ ok: false, enabled: false, error: '写入系统启动项失败' }),
+    },
+  });
+  t.after(() => failApp.stop());
+  await failApp.start();
+  const failRes = await api(failApp, 'POST', '/api/settings', { autoStart: true });
+  assert.equal(failRes.status, 400);
+  assert.equal(failRes.data.ok, false);
+  assert.equal(failRes.data.error, '写入系统启动项失败');
+  assert.equal(failApp.getState().settings.autoStart, false);
+
+  const plainApp = makeApp('v180-plain', '普通环境');
+  t.after(() => plainApp.stop());
+  await plainApp.start();
+  assert.equal(plainApp.getState().settings.autoStartAvailable, false);
+  assert.equal(plainApp.getState().settings.autoStart, false);
+  const plainRes = await api(plainApp, 'POST', '/api/settings', { autoStart: true });
+  assert.equal(plainRes.status, 400);
+  assert.match(plainRes.data.error, /不支持开机自启动/);
+
+  // ---- 8. 渲染层：nsis 更新文案、按钮、确认弹窗，以及设置页的开机自启动 / 数据目录入口
+  assert.match(rendererSrc, /u\.mode === 'nsis'/);
+  assert.match(rendererSrc, /静默覆盖安装到当前安装目录/);
+  assert.match(rendererSrc, /const inApp = u\.mode === 'portable' \|\| u\.mode === 'nsis' \|\| u\.mode === 'apk'/);
+  assert.match(rendererSrc, /const inApp = u\.mode === 'portable' \|\| u\.mode === 'nsis' \|\| apkMode/);
+  assert.match(rendererSrc, /u\.mode === 'portable' \|\| u\.mode === 'nsis' \? '重启并更新'/);
+  assert.match(rendererSrc, /const nsisMode = u\.mode === 'nsis'/);
+  assert.match(rendererSrc, /s\.autoStartAvailable/);
+  assert.match(rendererSrc, /data-action="toggle-setting" data-setting="autoStart"/);
+  assert.match(rendererSrc, /登录 Windows 后自动启动 Send King/);
+  assert.match(rendererSrc, /state\.storage && state\.storage\.dataDir/);
+  assert.match(rendererSrc, /已开启开机自启动/);
+  assert.match(rendererSrc, /设置开机自启动失败/);
 });

@@ -18,9 +18,9 @@ env:
 
 jobs:
   # ------------------------------------------------------------------ windows
-  # 目前只发布 Windows 免安装便携版与 Android APK；macOS / Linux / iOS 暂不打包。
+  # 目前只发布 Windows 安装包（NSIS，支持自定义安装目录）与 Android APK；macOS / Linux / iOS 暂不打包。
   windows:
-    name: Windows Portable
+    name: Windows Installer
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,16 +33,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Patch portable launcher cache
-        run: node scripts/patch-portable.cjs
-
-      - name: Build Windows portable
+      - name: Build Windows installer
         shell: bash
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            npx electron-builder --win portable --x64 --publish always
+            npx electron-builder --win nsis --x64 --publish always
           else
-            npx electron-builder --win portable --x64 --publish never
+            npx electron-builder --win nsis --x64 --publish never
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

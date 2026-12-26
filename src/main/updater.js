@@ -95,6 +95,8 @@ function pickAsset(assets = [], platform, arch = 'x64') {
  * - mode "portable" : Windows 免安装单文件版。从 GitHub Releases 下载新的
  *                     portable exe，退出后由批处理脚本原地替换旧文件并重启，
  *                     无需安装 / 卸载。
+ * - mode "nsis"     : Windows 安装版。下载新版 Setup 到 <安装目录>\data\updates，退出后由
+ *                     无窗口 VBS 以 /S /D=<当前安装目录> 静默覆盖安装并重启，数据保留。
  * - mode "apk"      : Android 应用内更新。下载新版 APK 到应用私有目录，
  *                     再由界面调用系统安装程序覆盖安装，全程不跳浏览器。
  * - mode "manual"   : iOS 或任何无法应用内安装的构建。只检查 GitHub Releases
@@ -106,12 +108,18 @@ class UpdateManager {
     platform = process.platform,
     arch = process.arch,
     portable = false,
+    nsis = false,
     apk = false,
     updateDir = '',
+    installDir = '',
     onQuit = null,
     repo = REPO,
     onChange = () => {},
     netFetch = defaultNetFetch(),
+    spawnFn = null,
+    wscriptPath = '',
+    exePath = '',
+    env = process.env,
   }) {
     this.netFetch = typeof netFetch === 'function' ? netFetch : null;
     this.currentVersion = String(currentVersion || '0.0.0');
@@ -120,8 +128,14 @@ class UpdateManager {
     this.repo = repo;
     this.onChange = onChange;
     this.portable = !!portable;
-    this.apk = !!apk && !this.portable;
+    this.nsis = !!nsis && !this.portable;
+    this.apk = !!apk && !this.portable && !this.nsis;
     this.customUpdateDir = updateDir || '';
+    this.installDir = installDir || (this.nsis ? path.dirname(process.execPath) : '');
+    this.exePath = exePath || (this.nsis ? process.execPath : '');
+    this.env = env || process.env;
+    this.spawnFn = typeof spawnFn === 'function' ? spawnFn : null;
+    this.wscriptPath = wscriptPath || '';
     this.onQuit = onQuit;
     this._downloadedFile = '';
     this._downloading = false;
@@ -131,7 +145,7 @@ class UpdateManager {
     this._release = null;
     this.state = {
       status: 'idle', // idle | checking | not-available | available | downloading | downloaded | error
-      mode: this.portable ? 'portable' : this.apk ? 'apk' : 'manual',
+      mode: this.mode(),
       currentVersion: this.currentVersion,
       latestVersion: '',
       notes: '',
@@ -146,6 +160,10 @@ class UpdateManager {
       platform,
       arch,
     };
+  }
+
+  mode() {
+    return this.portable ? 'portable' : this.nsis ? 'nsis' : this.apk ? 'apk' : 'manual';
   }
 
   getState() {
@@ -294,7 +312,7 @@ class UpdateManager {
     this._patch({ status: 'checking', error: '', percent: 0 });
     try {
       const rel = await this._githubRelease();
-      this._applyRelease(rel, this.portable ? 'portable' : this.apk ? 'apk' : 'manual');
+      this._applyRelease(rel, this.mode());
     } catch (err) {
       if (err && err.code === 'NO_RELEASE') {
         this._patch({ status: 'not-available', error: '', checkedAt: Date.now() });
@@ -313,6 +331,26 @@ class UpdateManager {
       /* ignore */
     }
     return dir;
+  }
+
+  /** 删除更新目录里上一次下载遗留的安装包 / 脚本，只保留当前这次要用的文件。 */
+  _cleanupOldDownloads(keepPath) {
+    const dir = path.dirname(keepPath || '');
+    if (!dir) return;
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        const p = path.join(dir, name);
+        if (keepPath && path.resolve(p) === path.resolve(keepPath)) continue;
+        if (!/\.(exe|vbs|apk)$/i.test(name)) continue;
+        try {
+          fs.rmSync(p, { force: true });
+        } catch {
+          /* ignore */
+        }
+      }
+    } catch {
+      /* ignore */
+    }
   }
 
   /** Desktop download path via Chromium net.fetch (same trust/proxy behavior as update check). */
@@ -448,7 +486,11 @@ class UpdateManager {
 
   async download() {
     if (this.state.status !== 'available') return this.getState();
-    if ((this.state.mode === 'portable' && this.portable) || (this.state.mode === 'apk' && this.apk)) {
+    if (
+      (this.state.mode === 'portable' && this.portable) ||
+      (this.state.mode === 'nsis' && this.nsis) ||
+      (this.state.mode === 'apk' && this.apk)
+    ) {
       if (this._downloading) return this.getState();
       if (!this.state.downloadUrl) {
         this._patch({ status: 'error', error: '该版本没有可下载的安装包' });
@@ -458,7 +500,8 @@ class UpdateManager {
       this._patch({ status: 'downloading', percent: 0, error: '' });
       const dir = this._updateDir();
       // Android 使用固定文件名，原生安装桥从应用私有目录 updates/send-king-update.apk 读取
-      const name = this.apk ? 'send-king-update.apk' : String(this.state.assetName || 'Send-King-update.exe').replace(/[^\w.\-]+/g, '_');
+      const fallbackName = this.nsis ? 'Send-King-Setup.exe' : 'Send-King-update.exe';
+      const name = this.apk ? 'send-king-update.apk' : String(this.state.assetName || fallbackName).replace(/[^\w.\-]+/g, '_');
       const dest = path.join(dir, name);
       try {
         try {
@@ -468,6 +511,7 @@ class UpdateManager {
         }
         const bytes = await this._downloadAsset(this.state.downloadUrl, dest);
         this._downloadedFile = dest;
+        if (!this.apk) this._cleanupOldDownloads(dest);
         this._patch({ status: 'downloaded', percent: 100, size: bytes || this.state.size, error: '' });
       } catch (err) {
         try {
@@ -517,11 +561,66 @@ class UpdateManager {
     }, 500);
   }
 
+  /**
+   * Windows 安装版：用无窗口 VBS 等待当前进程退出后，以 /S /D=<当前安装目录>
+   * 静默运行新下载的 Setup（覆盖原安装目录、保留 data 目录），完成后重启新版本并删除安装包。
+   */
+  _applyNsisUpdate() {
+    const setup = this._downloadedFile;
+    const installDir = this.installDir;
+    if (!installDir || !path.isAbsolute(installDir)) throw new Error('找不到当前安装目录');
+    if (!setup || !/\.exe$/i.test(setup) || !fs.existsSync(setup)) throw new Error('更新安装包不存在，请重新下载');
+    let appExe = this.exePath || path.join(installDir, 'Send King.exe');
+    try {
+      if (path.dirname(path.resolve(appExe)).toLowerCase() !== path.resolve(installDir).toLowerCase()) {
+        appExe = path.join(installDir, 'Send King.exe');
+      }
+    } catch {
+      appExe = path.join(installDir, 'Send King.exe');
+    }
+    const scriptPath = path.join(this._updateDir(), 'apply-update.vbs');
+    fs.writeFileSync(scriptPath, nsisUpdateScript(), 'ascii');
+    const spawn = this.spawnFn || require('node:child_process').spawn;
+    const winDir = this.env.SystemRoot || this.env.WINDIR || 'C:\\Windows';
+    const wscriptDefault = path.join(winDir, 'System32', 'wscript.exe');
+    const host = this.wscriptPath || (fs.existsSync(wscriptDefault) ? wscriptDefault : 'wscript.exe');
+    const child = spawn(host, ['//nologo', '//B', scriptPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: nsisUpdateEnv(this.env, {
+        setup,
+        installDir,
+        appExe,
+        pid: process.pid,
+      }),
+    });
+    if (child && typeof child.on === 'function') child.on('error', () => {});
+    if (child && typeof child.unref === 'function') child.unref();
+    setTimeout(() => {
+      try {
+        if (typeof this.onQuit === 'function') this.onQuit();
+      } catch {
+        /* ignore */
+      }
+    }, 500);
+  }
+
   install() {
     if (this.state.mode === 'portable' && this.portable) {
       if (this.state.status !== 'downloaded' || !this._downloadedFile) return { ok: false };
       try {
         this._applyPortableUpdate();
+      } catch (err) {
+        this._patch({ status: 'error', error: String((err && err.message) || err).slice(0, 160) });
+        return { ok: false };
+      }
+      return { ok: true };
+    }
+    if (this.state.mode === 'nsis' && this.nsis) {
+      if (this.state.status !== 'downloaded' || !this._downloadedFile) return { ok: false };
+      try {
+        this._applyNsisUpdate();
       } catch (err) {
         this._patch({ status: 'error', error: String((err && err.message) || err).slice(0, 160) });
         return { ok: false };
@@ -629,12 +728,100 @@ function portableUpdateEnv(baseEnv, target, next) {
   return env;
 }
 
+/**
+ * Windows 安装版静默更新脚本（VBScript，由 wscript.exe 无窗口运行）。
+ * 路径通过环境变量传入，脚本本身只含 ASCII 字符，兼容中文 / 空格路径。
+ * 流程：等待旧 PID 退出 → 等待子进程释放句柄 → Setup.exe /S /D=<原安装目录> 静默覆盖
+ * → 删除安装包 → 启动新版本。NSIS 要求 /D= 必须是最后一个参数且不能加引号。
+ */
+function nsisUpdateScript() {
+  return [
+    'Option Explicit',
+    'Dim sh, fso, env, setup, installDir, appExe, pid, tries, alive, cmd',
+    'Dim wmi, procs',
+    'Set sh = CreateObject("WScript.Shell")',
+    'Set fso = CreateObject("Scripting.FileSystemObject")',
+    'Set env = sh.Environment("PROCESS")',
+    'setup = env("SK_SETUP")',
+    'installDir = env("SK_INSTALL_DIR")',
+    'appExe = env("SK_APP_EXE")',
+    'pid = env("SK_PID")',
+    'If Len(setup) = 0 Or Len(installDir) = 0 Or Len(appExe) = 0 Then WScript.Quit 2',
+    'If Not fso.FileExists(setup) Then WScript.Quit 3',
+    "' Wait for the old Send King process to exit and release the exe / dll locks.",
+    'tries = 0',
+    'alive = True',
+    'Do While tries < 180',
+    '  If Len(pid) = 0 Then',
+    '    alive = False',
+    '  Else',
+    '    Err.Clear',
+    '    On Error Resume Next',
+    '    Set wmi = GetObject("winmgmts:\\\\.\\root\\cimv2")',
+    '    Set procs = wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE ProcessId = " & pid)',
+    '    If Err.Number <> 0 Then',
+    '      alive = False',
+    '      Err.Clear',
+    '    Else',
+    '      alive = (procs.Count > 0)',
+    '    End If',
+    '    On Error GoTo 0',
+    '  End If',
+    '  If Not alive Then Exit Do',
+    '  WScript.Sleep 250',
+    '  tries = tries + 1',
+    'Loop',
+    'If alive Then WScript.Quit 4',
+    "' Give Chromium child processes and file handles a moment to finish unwinding.",
+    'WScript.Sleep 900',
+    'cmd = """" & setup & """ /S /D=" & installDir',
+    'On Error Resume Next',
+    'sh.Run cmd, 0, True',
+    'Err.Clear',
+    'On Error GoTo 0',
+    "' Delete the downloaded installer; next launch also sweeps data\\updates.",
+    'On Error Resume Next',
+    'fso.DeleteFile setup, True',
+    'Err.Clear',
+    'On Error GoTo 0',
+    'If env("SK_TEST_NO_START") <> "1" Then',
+    '  On Error Resume Next',
+    '  sh.Run """" & appExe & """", 1, False',
+    '  On Error GoTo 0',
+    'End If',
+    'On Error Resume Next',
+    'fso.DeleteFile WScript.ScriptFullName, True',
+    'On Error GoTo 0',
+    'WScript.Quit 0',
+    '',
+  ].join('\r\n');
+}
+
+function nsisUpdateEnv(baseEnv, { setup, installDir, appExe, pid, testNoStart = false } = {}) {
+  const env = {
+    ...(baseEnv || process.env),
+    SK_SETUP: setup || '',
+    SK_INSTALL_DIR: installDir || '',
+    SK_APP_EXE: appExe || '',
+    SK_PID: String(pid || ''),
+  };
+  if (testNoStart) env.SK_TEST_NO_START = '1';
+  delete env.SK_VERSION;
+  delete env.SK_DATA_DIR;
+  delete env.SK_UPDATE_DIR;
+  delete env.SK_MULTI;
+  delete env.SK_ANDROID_NET_FILE;
+  return env;
+}
+
 module.exports = {
   UpdateManager,
   compareVersions,
   pickAsset,
   portableUpdateScript,
   portableUpdateEnv,
+  nsisUpdateScript,
+  nsisUpdateEnv,
   describeNetError,
   REPO,
   RELEASES_PAGE,

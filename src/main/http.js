@@ -244,10 +244,13 @@ async function handleApi(app, req, res, url, method) {
   if (method === 'POST' && p === '/api/settings') {
     const body = await readJsonBody(req);
     const patch = {};
-    for (const k of ['deviceName', 'saveDir', 'stealth', 'autoAcceptTrusted', 'confirmAbandon', 'theme', 'onboardingSeen']) {
+    for (const k of ['deviceName', 'saveDir', 'stealth', 'autoAcceptTrusted', 'confirmAbandon', 'theme', 'onboardingSeen', 'autoStart']) {
       if (body[k] !== undefined) patch[k] = body[k];
     }
-    app.updateSettings(patch);
+    const result = app.updateSettings(patch);
+    if (result && result.ok === false) {
+      return sendJson(res, 400, { ok: false, error: result.error || '设置失败', settings: app.getState().settings });
+    }
     return sendJson(res, 200, { ok: true, settings: app.getState().settings });
   }
 

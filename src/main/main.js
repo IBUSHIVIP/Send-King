@@ -11,6 +11,33 @@ process.env.SK_VERSION = app.getVersion();
 
 const { SendKingApp } = require('./app');
 const { UpdateManager } = require('./updater');
+const { AutostartManager } = require('./autostart');
+const locations = require('./locations');
+
+// 安装版（NSIS 安装到本地硬盘）与免安装便携版的区分：便携版由 electron-builder 的
+// portable 目标运行，注入 PORTABLE_EXECUTABLE_FILE；安装版（以及开发模式）没有该变量。
+const IS_INSTALLED_BUILD = app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_FILE;
+const HAS_CUSTOM_DATA_DIR = !!process.env.SK_DATA_DIR;
+
+// 安装版的全部数据、缓存、日志、临时文件与更新安装包都放在 <安装目录>\data 下。
+// 必须在 requestSingleInstanceLock 与 app ready 之前完成路径重定向：单实例锁、Chromium
+// 的 sessionData / 缓存目录都以 userData / sessionData 为准。
+let installedLayout = null;
+let installedLegacy = null;
+if (IS_INSTALLED_BUILD && !HAS_CUSTOM_DATA_DIR) {
+  installedLegacy = locations.legacyLocations(process.env);
+  installedLayout = locations.installedDataLayout(path.dirname(process.execPath));
+  locations.ensureInstalledDirs(installedLayout);
+  app.setPath('userData', installedLayout.dataDir);
+  app.setPath('sessionData', installedLayout.sessionDir);
+  app.setPath('logs', installedLayout.logsDir);
+  app.setPath('crashDumps', installedLayout.crashDumpsDir);
+  app.setPath('temp', installedLayout.tempDir);
+  process.env.SK_DATA_DIR = installedLayout.dataDir;
+  process.env.SK_UPDATE_DIR = installedLayout.updatesDir;
+  process.env.TEMP = installedLayout.tempDir;
+  process.env.TMP = installedLayout.tempDir;
+}
 
 // 界面与节点 API 只在本机回环通信；系统代理 / VPN 客户端不应拦截这些请求，
 // 否则「开了梯子」时窗口打不开或设备间传文件失败。局域网点对点调用走 node:http 直连。
@@ -81,7 +108,7 @@ const WINDOW_ICON = process.platform === 'win32'
 // Two independent instances on one machine are only allowed for tests/screenshots
 // (they pass SK_DATA_DIR / SK_MULTI). Normal launches focus the existing window.
 let isPrimaryInstance = true;
-if (!process.env.SK_DATA_DIR && !process.env.SK_MULTI) {
+if (!HAS_CUSTOM_DATA_DIR && !process.env.SK_MULTI) {
   isPrimaryInstance = app.requestSingleInstanceLock();
   if (!isPrimaryInstance) {
     // 第二个实例绝不能继续执行 boot()：不启动本地服务、不创建窗口、不写设置，
@@ -243,15 +270,22 @@ function registerIpc() {
 }
 
 function createUpdater(sk) {
-  // Windows 免安装版由 electron-builder 的 portable 目标运行：程序被解压到临时目录执行，
-  // 真实文件路径在 PORTABLE_EXECUTABLE_FILE 里。它没有 NSIS 安装通道，走自带的
-  // 「下载新 exe → 退出 → 原地替换 → 重启」流程。
+  // Windows 安装版走 NSIS 静默更新：下载 Setup 到 <安装目录>\data\updates，退出后由
+  // VBS 启动安装包（/S /D=当前安装目录）覆盖安装并重启；保留的便携版仍沿用原地替换逻辑。
   const portable = process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
+  const nsis = IS_INSTALLED_BUILD && !portable;
+  const updateDir = installedLayout
+    ? installedLayout.updatesDir
+    : nsis && process.env.SK_DATA_DIR
+      ? path.join(process.env.SK_DATA_DIR, 'updates')
+      : '';
   return new UpdateManager({
     currentVersion: app.getVersion(),
     platform: process.platform,
     arch: process.arch,
     portable,
+    nsis,
+    updateDir,
     // 更新检查与下载走 Chromium 网络栈，才能信任系统证书库里的加速器 / 代理根证书
     netFetch: (url, init) => net.fetch(url, init),
     onQuit: () => {
@@ -274,9 +308,28 @@ async function boot() {
     .catch(() => {
       /* ignore */
     });
+  if (installedLayout) {
+    try {
+      locations.finalizeInstalledLayout(installedLayout, installedLegacy);
+    } catch {
+      /* 迁移或清理失败不应阻止软件启动 */
+    }
+    bootMark('installed-data-ready');
+  }
   const dataDir = process.env.SK_DATA_DIR || app.getPath('userData');
   process.env.SK_VERSION = app.getVersion();
-  sk = new SendKingApp({ dataDir, desktopDir: app.getPath('desktop') });
+  const autostart = IS_INSTALLED_BUILD && process.platform === 'win32'
+    ? new AutostartManager({ exePath: process.execPath })
+    : null;
+  const storage = installedLayout
+    ? {
+        installed: true,
+        installDir: installedLayout.installDir,
+        dataDir: installedLayout.dataDir,
+        updatesDir: installedLayout.updatesDir,
+      }
+    : null;
+  sk = new SendKingApp({ dataDir, desktopDir: app.getPath('desktop'), autostart, storage });
   bootMark('app-created');
   const [{ port }] = await Promise.all([sk.start(), proxyReady]);
   bootMark('server-started');

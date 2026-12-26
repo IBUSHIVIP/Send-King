@@ -37,6 +37,19 @@ class SendKingApp {
     this._tickTimer = null;
     this._startedAt = Date.now();
     this._stopped = false;
+    // 开机自启动控制器与安装版存储信息由桌面主进程注入；移动端 / 测试环境为 null。
+    this.autostart = opts.autostart || null;
+    this.autoStartAvailable = !!(this.autostart && this.autostart.available);
+    let autoStartInitial = false;
+    if (this.autoStartAvailable) {
+      try {
+        autoStartInitial = !!this.autostart.isEnabled();
+      } catch {
+        autoStartInitial = false;
+      }
+    }
+    this._autoStartEnabled = autoStartInitial;
+    this.storage = opts.storage || null;
     // 默认使用 GitHub Releases 检查更新；桌面端 main.js 会注入基于 Chromium net.fetch 的更新器
     this.updater =
       opts.updater ||
@@ -250,6 +263,7 @@ class SendKingApp {
       startedAt: this._startedAt,
       version: VERSION,
       network: getNetworkSnapshot(),
+      storage: this.storage,
       self: {
         id: s.deviceId,
         name: s.deviceName,
@@ -281,6 +295,8 @@ class SendKingApp {
         confirmAbandon: s.confirmAbandon !== false,
         theme: s.theme || 'system',
         onboardingSeen: !!s.onboardingSeen,
+        autoStart: !!this._autoStartEnabled,
+        autoStartAvailable: !!this.autoStartAvailable,
         trusted: s.trusted.map((t) => ({ id: t.id, name: t.name })),
       },
       notice: this.notice,
@@ -330,8 +346,26 @@ class SendKingApp {
   }
 
   updateSettings(patch = {}) {
+    const next = { ...(patch || {}) };
+    if (Object.prototype.hasOwnProperty.call(next, 'autoStart')) {
+      const want = !!next.autoStart;
+      delete next.autoStart;
+      if (!this.autostart || !this.autostart.available) {
+        return { ok: false, error: '当前环境不支持开机自启动' };
+      }
+      let result;
+      try {
+        result = this.autostart.setEnabled(want);
+      } catch (err) {
+        result = { ok: false, error: String((err && err.message) || err) };
+      }
+      if (!result || !result.ok) {
+        return { ok: false, error: (result && result.error) || '设置开机自启动失败' };
+      }
+      this._autoStartEnabled = result.enabled !== undefined ? !!result.enabled : want;
+    }
     const before = { ...this.store.get() };
-    const after = this.store.update(patch);
+    const after = this.store.update(next);
     if (after.deviceName !== before.deviceName && this.discovery) {
       this.discovery.setName(after.deviceName);
     }

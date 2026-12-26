@@ -1750,6 +1750,7 @@
     const apkMode = u.mode === 'apk';
     if (st === 'available') {
       if (u.mode === 'portable') return '下载完成后自动替换当前程序并重启，无需安装或卸载，设置与记录都会保留。';
+      if (u.mode === 'nsis') return '下载完成后将静默覆盖安装到当前安装目录并重启，无需卸载，设置、记录与缓存数据都会保留。';
       if (apkMode) return '在应用内下载 APK，完成后按系统提示覆盖安装，无需卸载旧版本，数据不受影响。';
       if (IS_MOBILE && u.platform === 'android') return '下载 APK 后直接覆盖安装，无需卸载旧版本，数据不受影响。';
       if (IS_MOBILE && u.platform === 'ios') return 'iOS 版为未签名安装包，请使用自签工具（如 AltStore / Sideloadly）安装新版。';
@@ -1759,6 +1760,7 @@
     if (st === 'downloaded') {
       if (apkMode) return '首次安装需要允许 Send King「安装未知应用」，按系统提示覆盖安装，数据不受影响。';
       if (u.mode === 'portable') return '新版本已下载完成，重启后自动替换当前程序，无需手动安装。';
+      if (u.mode === 'nsis') return '新版本已下载完成，点击「重启并更新」后会静默覆盖当前安装目录并重新启动。';
       return '新版本已下载完成，重启即可完成安装。';
     }
     if (st === 'error') return u.error || '检查更新失败，请稍后重试。';
@@ -1813,14 +1815,14 @@
     const primary = $('#update-primary');
     const later = $('#update-later');
     if (primary) {
-      const inApp = u.mode === 'portable' || u.mode === 'apk';
+      const inApp = u.mode === 'portable' || u.mode === 'nsis' || u.mode === 'apk';
       let label = '立即更新';
       let disabled = false;
       if (st === 'available') label = inApp ? '立即更新' : '前往下载';
       else if (st === 'downloading') {
         label = `下载中 ${p}%`;
         disabled = true;
-      } else if (st === 'downloaded') label = u.mode === 'apk' ? '安装更新' : u.mode === 'portable' ? '重启并更新' : '重启并安装';
+      } else if (st === 'downloaded') label = u.mode === 'apk' ? '安装更新' : u.mode === 'portable' || u.mode === 'nsis' ? '重启并更新' : '重启并安装';
       else if (st === 'error') label = '重新检查';
       else if (st === 'checking') {
         label = '检查中…';
@@ -2064,6 +2066,7 @@
       port: state.self.port,
       v: state.version,
       upd: state.update,
+      storage: state.storage || null,
     });
     if (sigs.settings === sig) return;
     const root = $('#settings-root');
@@ -2132,6 +2135,17 @@
           <span class="set-row-title">圈内地址</span>
           <span class="set-row-value">${state.self.addresses.length ? esc(state.self.addresses.join('、')) + ':' + state.self.port : '未发现局域网地址'}</span>
         </div>
+        ${
+          s.autoStartAvailable
+            ? `<div class="list-row">
+          <div class="set-row-main">
+            <span class="set-row-title" id="lbl-autostart">开机自启动</span>
+            <span class="set-row-desc">登录 Windows 后自动启动 Send King，随时接收圈内文件</span>
+          </div>
+          <button class="switch" type="button" role="switch" aria-checked="${!!s.autoStart}" aria-labelledby="lbl-autostart" data-action="toggle-setting" data-setting="autoStart"></button>
+        </div>`
+            : ''
+        }
       </div>
 
       <h2 class="list-section-header">隐私与接收</h2>
@@ -2180,6 +2194,17 @@
         <div class="list-row"><span class="set-row-title">设备 ID</span><span class="set-row-value">${esc(state.self.id.replace(/-/g, '').slice(0, 8).toUpperCase())}</span></div>
         <div class="list-row"><span class="set-row-title">自动发现</span><span class="set-row-value">局域网广播 · UDP 53320</span></div>
         <div class="list-row"><span class="set-row-title">开源仓库</span><span class="set-row-value">github.com/IBUSHIVIP/Send-King</span></div>
+        ${
+          state.storage && state.storage.dataDir
+            ? `<div class="list-row">
+          <div class="set-row-main">
+            <span class="set-row-title">数据与缓存</span>
+            <span class="set-row-desc" style="word-break:break-all">${esc(state.storage.dataDir)}</span>
+          </div>
+          <button class="btn btn--tinted btn--sm" type="button" data-action="open-path" data-path="${esc(state.storage.dataDir)}">打开</button>
+        </div>`
+            : ''
+        }
       </div>`;
   }
 
@@ -2189,7 +2214,7 @@
     }
     const st = u.status || 'idle';
     const apkMode = u.mode === 'apk';
-    const inApp = u.mode === 'portable' || apkMode;
+    const inApp = u.mode === 'portable' || u.mode === 'nsis' || apkMode;
     let desc = '';
     let action = '';
     if (st === 'idle') {
@@ -2214,6 +2239,9 @@
         action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">安装更新</button>`;
       } else if (u.mode === 'portable') {
         desc = `新版本 v${esc(u.latestVersion)} 已下载，重启后自动替换并更新`;
+        action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">重启并更新</button>`;
+      } else if (u.mode === 'nsis') {
+        desc = `新版本 v${esc(u.latestVersion)} 已下载，重启后静默覆盖安装到当前安装目录`;
         action = `<button class="btn btn--prominent btn--sm" type="button" data-action="install-update">重启并更新</button>`;
       } else {
         desc = `新版本 v${esc(u.latestVersion)} 已下载，重启即可完成更新`;
@@ -2247,6 +2275,9 @@
       }
       if (st === 'available' && u.mode === 'portable') {
         block += `<p class="set-row-desc">下载完成后自动替换当前程序并重启，无需安装或卸载，设置与记录都会保留。</p>`;
+      }
+      if (st === 'available' && u.mode === 'nsis') {
+        block += `<p class="set-row-desc">下载完成后将静默覆盖安装到当前安装目录并重启，无需卸载，设置、记录与缓存数据都会保留。</p>`;
       }
       if (apkMode && st === 'available') {
         block += `<p class="set-row-desc">在应用内下载 APK，完成后直接调起系统安装程序覆盖安装，无需卸载旧版本，数据不受影响。</p>`;
@@ -2507,7 +2538,15 @@
         const cur = !!state.settings[key];
         const res = await api('POST', '/api/settings', { [key]: !cur });
         if (res.ok) {
+          if (res.data && res.data.settings) {
+            state.settings = res.data.settings;
+            sigs.settings = '';
+            renderSettings();
+          }
           if (key === 'stealth') showToast(!cur ? '已开启隐身模式，圈内设备看不到你' : '已关闭隐身模式', 'info');
+          else if (key === 'autoStart') showToast(!cur ? '已开启开机自启动' : '已关闭开机自启动', 'info');
+        } else if (key === 'autoStart') {
+          showToast((res.data && res.data.error) || '设置开机自启动失败', 'error');
         }
         break;
       }
@@ -2580,12 +2619,12 @@
       }
       case 'download-update': {
         const u = state.update || {};
-        if (u.mode === 'portable' || u.mode === 'apk') {
+        if (u.mode === 'portable' || u.mode === 'nsis' || u.mode === 'apk') {
           const res = await api('POST', '/api/update/download');
           if (!res.ok) await toastError(res);
           // 升级询问弹窗内已有进度与提示，不再叠加底部 toast；设置页手动下载仍保留提示
           else if (!updatePromptOpen) {
-            if (u.mode === 'portable') showToast('已开始下载更新，完成后可一键重启更新', 'info');
+            if (u.mode === 'portable' || u.mode === 'nsis') showToast('已开始下载更新，完成后可一键重启更新', 'info');
             else if (u.mode === 'apk') showToast('已开始下载更新，完成后点击「安装更新」', 'info');
             else showToast('已开始下载更新，下载完成后可一键重启安装', 'info');
           }
@@ -2626,9 +2665,13 @@
           else showToast('无法打开系统安装程序，请检查「安装未知应用」权限', 'error');
           break;
         }
+        const nsisMode = u.mode === 'nsis';
+        const installMsg = nsisMode
+          ? `Send King 将退出并静默覆盖安装${versionLabel}到当前安装目录，完成后自动重新启动；设置、传输记录与缓存数据都会保留。${busyTransfer ? '当前正在传输，重启会中断这一次传输。' : ''}`
+          : `Send King 将重启并完成${versionLabel}更新，当前设置和传输记录都会保留。${busyTransfer ? '当前正在传输，重启会中断这一次传输。' : ''}`;
         const ok = await confirmAction({
           title: '重启并更新？',
-          message: `Send King 将重启并完成${versionLabel}更新，当前设置和传输记录都会保留。${busyTransfer ? '当前正在传输，重启会中断这一次传输。' : ''}`,
+          message: installMsg,
           confirmLabel: '重启并更新',
           cancelLabel: '稍后再说',
           tone: busyTransfer ? 'danger' : undefined,
@@ -2637,7 +2680,9 @@
         if (!ok) break;
         const res = await api('POST', '/api/update/install');
         if (!res.ok) await toastError(res);
-        else showToast('正在重启并安装更新…', 'info');
+        else if (res.data && res.data.result && res.data.result.ok === false) {
+          showToast((res.data.update && res.data.update.error) || '无法开始更新，请重新下载后再试', 'error');
+        } else showToast(nsisMode ? '正在退出并静默更新…' : '正在重启并安装更新…', 'info');
         break;
       }
       case 'grant-local-network': {
