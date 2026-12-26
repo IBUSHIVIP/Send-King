@@ -112,10 +112,17 @@ jobs:
 
       - name: Publish APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release-assets/*.apk
-          fail_on_unmatched_files: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Windows job 的 electron-builder 会创建同一个 Release；等待它就绪后再上传 APK。
+          for i in $(seq 1 60); do
+            if gh release view "$TAG" >/dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          gh release upload "$TAG" release-assets/*.apk --clobber
 
       - name: Upload workflow artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
